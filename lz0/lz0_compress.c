@@ -139,17 +139,18 @@ void lz0_config_level(lz0_config *cfg, int level) {
         cfg->max_states = 32;
         cfg->jump_levels = LZ0_SKIP_LEVELS_HIGH;
         cfg->bt_depth = 16;
-        cfg->sa_win = 96;
+        cfg->sa_win = 16;
         cfg->sa_multiscale = 0;
         cfg->sa_hybrid = 0;
-        cfg->sa_adapt = 2;
+        cfg->sa_thresh = 12;
+        cfg->sa_adapt = 8;
         cfg->sdp_fine_matches = 1;
         cfg->deep_probe = 0;
         cfg->hash4_probe = 0;
         cfg->len2_max_off = 0;
         cfg->rle_tail = 64;
-        cfg->ultra_states = 64;
-        cfg->ultra_margin = 12;
+        cfg->ultra_states = 48;
+        cfg->ultra_margin = 8;
         cfg->ultra_fine = 0;
         cfg->ultra_inject = 0;
     }

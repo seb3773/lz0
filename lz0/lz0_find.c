@@ -2949,8 +2949,24 @@ int lz0_find_matches(lz0_finder *f, uint32_t pos, uint32_t last_offset,
         hash_probe_core(f, pos, minm, maxl, &best_len, out, &nout, NULL, 0);
     if (cen)
         cen->n_cand_hash += (uint64_t)nout;
+    lz0_match bm[64];
+    int nb = -1;
+    if (f->bt_son) {
+        while (f->bt_next < pos)
+            bt_update(f, f->bt_next++, NULL, 0);
+        if (f->bt_next == pos) {
+            nb = bt_update(f, pos, bm, 64);
+            f->bt_next = pos + 1;
+            /* Expose deep binary-tree matches to sa_thresh / sa_adapt before
+             * touching SA arrays, while deferring list merge until after SA. */
+            for (int k = 0; k < nb; k++) {
+                if ((int)bm[k].length >= minm && (int)bm[k].length > best_len)
+                    best_len = (int)bm[k].length;
+            }
+        }
+    }
     int do_sa = (f->opts.sa_win > 0 && f->sa && f->rank);
-    if (do_sa && f->opts.sa_hybrid && f->opts.sa_thresh > 0 && best_len >= f->opts.sa_thresh)
+    if (do_sa && f->opts.sa_thresh > 0 && best_len >= f->opts.sa_thresh)
         do_sa = 0;
     if (do_sa)
         sa_probe_neighbors_timed(f, pos, minm, maxl, &best_len, out, &nout, cen);
@@ -2964,27 +2980,20 @@ int lz0_find_matches(lz0_finder *f, uint32_t pos, uint32_t last_offset,
                 cen->max_cand_len = out[i].length;
         }
     }
+    if (nb > 0) {
+        for (int k = 0; k < nb; k++) {
+            int dup = lz0_simd_find_off(out, nout, bm[k].offset);
+            if (dup >= 0) {
+                if (bm[k].length > out[dup].length)
+                    out[dup].length = bm[k].length;
+            } else if (nout < 64) {
+                out[nout++] = bm[k];
+            }
+        }
+    }
     /* move-to-front of the useful offsets into the MRU list (vector kernel,
      * the list stays in registers for the whole batch) */
     if (nout > 0)
         lz0_simd_mru_batch(f->mru, &f->n_mru, out, nout);
-    if (f->bt_son) {
-        while (f->bt_next < pos)
-            bt_update(f, f->bt_next++, NULL, 0);
-        if (f->bt_next == pos) {
-            lz0_match bm[64];
-            int nb = bt_update(f, pos, bm, 64);
-            f->bt_next = pos + 1;
-            for (int k = 0; k < nb; k++) {
-                int dup = lz0_simd_find_off(out, nout, bm[k].offset);
-                if (dup >= 0) {
-                    if (bm[k].length > out[dup].length)
-                        out[dup].length = bm[k].length;
-                } else if (nout < 64) {
-                    out[nout++] = bm[k];
-                }
-            }
-        }
-    }
     return nout;
 }

@@ -81,7 +81,7 @@ The nine compression levels map to five distinct search presets tuned for speed,
 | `3` | SDP (`K=2`), hash chain 4, 8 candidates, suffix-array window 4 (`sa_adapt=1`) |
 | `4–6` | SDP (`K=2`), hash chain 8, 16 candidates, suffix-array window 16 (`sa_adapt=1`), selective fine match emission. Level 6 is the default. |
 | `7–8` | SDP (`K=8`), hash chain 32, 32 candidates, suffix-array window 64 (`sa_adapt=1`), hash-chain skip list |
-| `9` | Ultra tiered-SoA parser (`K=64`, skip-list + depth-16 BT finder, 32 candidates, suffix-array window 96 with `sa_adapt=2` skewed probing) |
+| `9` | Ultra tiered-SoA parser (`K=48`, `ultra_margin=8`, depth-16 BT finder feeding `sa_thresh=12`, suffix-array window 16 with `sa_adapt=8`) |
 
 ## Library
 
@@ -194,10 +194,10 @@ Per-file numbers, the corpus, and the machine are in [docs/BENCHMARKS.md](docs/B
 
 | Set | Raw | LZ4 | LZ4HC -9 | LZ0 -1 | LZ0 -6 | LZ0 -9 |
 |---|---:|---:|---:|---:|---:|---:|
-| 19 files | 5,861,382 B | 64.43% | 53.46% | 53.47% | 45.14% | 43.36% |
-| 8 concatenated blobs | 16,252,928 B | 80.85% | 75.82% | — | 67.72% | 66.99% |
+| 19 files | 5,861,382 B | 64.43% | 53.46% | 53.47% | 45.14% | 43.47% |
+| 8 concatenated blobs | 16,252,928 B | 80.85% | 75.82% | — | 67.72% | 67.07% |
 
-The blob set is heavy with PNG, which is why those ratios sit higher. UPKR is smaller on text, executables, and `kennedy.xls` (6.30% against 18.93% for LZ0 -9). LZ0 -9 is smaller than UPKR on the already-compressed samples in that set (`avatar.jpg`, `star.png`, `break.mp3`), and early incompressible bailout keeps `star.png` at `100.00%` (`+5 B`) across all levels `-1..-9`. ZX0 is slightly smaller than LZ0 -9 on `fields.c` and `sum`. It was not run on the larger files.
+The blob set is heavy with PNG, which is why those ratios sit higher. UPKR is smaller on text, executables, and `kennedy.xls` (6.30% against 19.05% for LZ0 -9). LZ0 -9 is smaller than UPKR on the already-compressed samples in that set (`avatar.jpg`, `star.png`, `break.mp3`), and early incompressible bailout keeps `star.png` at `100.00%` (`+5 B`) across all levels `-1..-9`. ZX0 is slightly smaller than LZ0 -9 on `fields.c` and `sum`. It was not run on the larger files.
 
 LZ4 stores the match distance in 16 bits, so neither LZ4 nor LZ4HC can see a match farther than 65,535 bytes. That shows up on `blob_png_5m` and on the raw textures. LZ4 still decompresses several times faster. The 400–1400 MB/s band is the fast x86-64 decoder on the megabyte text and binaries. The multi-GB/s cells are short files or inputs that stay mostly literal. AArch64 and RISC-V figures in that document were taken under QEMU; use them to compare decoders on that emulator.
 
