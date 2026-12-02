@@ -468,7 +468,7 @@ test_riscv32: bin/lz0 tests/test_rv32.c $(RISCV32_DEC_SRC)
 	@echo "=== Cross-compiling and running RISC-V 32 (RV32IC) tests under QEMU ==="
 	@test -n "$(RISCV32_LLD)" || { echo "error: ld.lld not found (install lld or set RISCV32_LLD)"; exit 1; }
 	mkdir -p tests/.rv32_obj
-	$(RISCV32_CLANG) --target=riscv32 -march=rv32ic -mabi=ilp32 -nostdlib -O2 -std=c11 -Wall -Wextra -Ilz0 -c tests/test_rv32.c -o tests/.rv32_obj/test_rv32.o
+	$(RISCV32_CLANG) --target=riscv32 -march=rv32ic -mabi=ilp32 -ffreestanding -fno-builtin -nostdlib -O2 -std=c11 -Wall -Wextra -Ilz0 -c tests/test_rv32.c -o tests/.rv32_obj/test_rv32.o
 	$(RISCV32_CLANG) --target=riscv32 -march=rv32ic -mabi=ilp32 -c lz0/lz0dec_tiny_riscv32.S -o tests/.rv32_obj/tiny.o
 	$(RISCV32_CLANG) --target=riscv32 -march=rv32ic -mabi=ilp32 -c lz0/lz0dec_ultra_tiny_riscv32.S -o tests/.rv32_obj/utiny.o
 	$(RISCV32_LLD) -m elf32lriscv -static tests/.rv32_obj/*.o -o tests/test_rv32_elf

@@ -62,6 +62,12 @@ static void rv32_write_u32(uint32_t v) {
 static int rv32_read_exact(int fd, unsigned char *dst, size_t n);
 
 #if defined(__riscv) && (__riscv_xlen == 32)
+size_t strlen(const char *s) {
+    size_t n = 0;
+    while (s[n])
+        n++;
+    return n;
+}
 void *memset(void *dst, int c, size_t n) {
     volatile unsigned char *d = (volatile unsigned char *)dst;
     for (size_t i = 0; i < n; i++)
