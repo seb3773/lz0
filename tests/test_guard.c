@@ -38,6 +38,8 @@ static const struct { const char *name; decfn fn; } DEC[] = {
     {"tiny", lz0dec_tiny_arm64}, {"asm", lz0dec_arm64}, {"fast", lz0dec_fast_arm64},
 #elif (defined(__riscv) && __riscv_xlen == 64) && !defined(_WIN32)
     {"tiny", lz0dec_tiny_riscv64}, {"asm", lz0dec_riscv64}, {"fast", lz0dec_fast_riscv64},
+#elif (defined(__riscv) && __riscv_xlen == 32) && !defined(_WIN32)
+    {"tiny", lz0dec_tiny_riscv32},
 #endif
 };
 #define NDEC ((int)(sizeof DEC / sizeof DEC[0]))
@@ -82,7 +84,7 @@ static void check(const char *what, const unsigned char *src, int in_n, int out_
         gfree(out);
     }
 #if ((defined(__x86_64__) || defined(_M_X64)) || (defined(__aarch64__) || defined(_M_ARM64)) || \
-     (defined(__riscv) && __riscv_xlen == 64)) && !defined(_WIN32)
+     defined(__riscv)) && !defined(_WIN32)
     if (rr > 0 && (strcmp(what, "exact") == 0 || strcmp(what, "spare") == 0 || strcmp(what, "synthetic") == 0)) {
         gbuf out = galloc((size_t)out_max);
         int r = lz0dec_ultra_tiny(in.p, out.p);

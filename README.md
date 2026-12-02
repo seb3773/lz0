@@ -31,6 +31,7 @@ With a cross compiler and QEMU:
 ```bash
 make test_arm64
 make test_riscv64
+make test_riscv32   # RV32IC (ESP32-C3/C6, CH32V, RP2350 Hazard3) under QEMU
 make bench_dec
 make bench_dec_arm64
 make bench_dec_riscv64
@@ -70,7 +71,7 @@ make bench_dec_js    # V8 / Node decompression throughput benchmark
 ./bin/lz0dec -e min output.lz0 restored.bin   # also: fast, compact, tiny, ultra_tiny
 ```
 
-`lz0dec` defaults to the fast assembly decoder on x86-64 (Linux, macOS, Windows), AArch64 (Linux, macOS), and RV64 (Linux). `ultra_tiny` (`lz0dec_ultra_tiny(in, out)`) is an unchecked trusted-stream 2-argument decoder for controlled payloads/boot paths; use `tiny`, `compact`, `fast`, or `min` for untrusted inputs. On unsupported targets, `fast`, `compact`, and `tiny` fall back to `lz0dec_min`.
+`lz0dec` defaults to the fast assembly decoder on x86-64 (Linux, macOS, Windows), AArch64 (Linux, macOS), and RV64 (Linux). `ultra_tiny` (`lz0dec_ultra_tiny(in, out)`) is an unchecked trusted-stream 2-argument decoder for controlled payloads/boot paths; `tiny` (`288–376 B`) and `ultra_tiny` (`143–224 B`) are also implemented in pure **RISC-V 32 (`RV32IC`)** (`298 B` / `168 B`, zero stack, zero unaligned accesses) for MCUs such as ESP32-C3/C6, CH32V, GD32V, and RP2350 Hazard3. Use `tiny`, `compact`, `fast`, or `min` for untrusted inputs; on unsupported targets, `fast`, `compact`, and `tiny` fall back to `lz0dec_min`.
 
 The nine compression levels map to five distinct search presets tuned for speed, memory footprint, and compression density:
 

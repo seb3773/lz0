@@ -24,13 +24,15 @@ ifneq ($(filter arm64 aarch64,$(UNAME_M)),)
 HOST_ASM_DEC = lz0/lz0dec_arm64.S lz0/lz0dec_fast_arm64.S lz0/lz0dec_tiny_arm64.S lz0/lz0dec_ultra_tiny_arm64.S
 else ifeq ($(UNAME_M),riscv64)
 HOST_ASM_DEC = lz0/lz0dec_riscv64.S lz0/lz0dec_fast_riscv64.S lz0/lz0dec_tiny_riscv64.S lz0/lz0dec_ultra_tiny_riscv64.S
+else ifneq ($(filter riscv32%,$(UNAME_M)),)
+HOST_ASM_DEC = lz0/lz0dec_tiny_riscv32.S lz0/lz0dec_ultra_tiny_riscv32.S
 else
 HOST_ASM_DEC = lz0/lz0dec_x86_64.S lz0/lz0dec_fast_x86_64.S lz0/lz0dec_tiny_x86_64.S lz0/lz0dec_ultra_tiny_x86_64.S
 endif
 
 LZ0DEC_SRC = lz0/lz0dec_ref.c lz0/lz0dec_min.c $(HOST_ASM_DEC)
 
-.PHONY: all bench clean test smoke bounds limits diag sdp32 scale prof cmpfind jumpsweep pruneab bits final gap saab streamab freeze vectors boundary malformed fuzz guard simd sa_probe enc_bench enc_tiers find_bench mem_peak lz0 lz0dec cli sanitize valgrind bench_all bench_ratio bench_dec bench_dec_arm64 bench_dec_riscv64 bench_dec_rust bench_dec_js bench_blobs test_arm64 arm64 test_riscv64 riscv64 windows test_windows ultra16 test_rust test_python test_js wasm test_wasm bench_wasm dist dist_linux dist_arm64 dist_riscv64 dist_windows dist_macos
+.PHONY: all bench clean test smoke bounds limits diag sdp32 scale prof cmpfind jumpsweep pruneab bits final gap saab streamab freeze vectors boundary malformed fuzz guard simd sa_probe enc_bench enc_tiers find_bench mem_peak lz0 lz0dec cli sanitize valgrind bench_all bench_ratio bench_dec bench_dec_arm64 bench_dec_riscv64 bench_dec_rust bench_dec_js bench_blobs test_arm64 arm64 test_riscv64 riscv64 test_riscv32 riscv32 windows test_windows ultra16 test_rust test_python test_js wasm test_wasm bench_wasm dist dist_linux dist_arm64 dist_riscv64 dist_windows dist_macos
 
 all: bin/lz0 bin/lz0dec bench/lz0_bench bench/lz0_smoke bench/lz0_bounds bench/lz0_diag_rep bench/lz0_sdp32 bench/lz0_scale bench/lz0_prof bench/lz0_cmpfind bench/lz0_jumpsweep bench/lz0_pruneab bench/lz0_bits bench/lz0_final
 
@@ -457,6 +459,26 @@ test_riscv64: lz0/lz0dec_riscv64.S lz0/lz0dec_fast_riscv64.S lz0/lz0dec_tiny_ris
 
 riscv64: test_riscv64
 
+RISCV32_CLANG ?= clang
+RISCV32_LLD ?= $(shell command -v ld.lld 2>/dev/null || find $(HOME)/.rustup -name ld.lld 2>/dev/null | head -n 1)
+RISCV32_EMU ?= $(shell command -v qemu-riscv32-static 2>/dev/null || echo qemu-riscv32)
+RISCV32_DEC_SRC = lz0/lz0dec_tiny_riscv32.S lz0/lz0dec_ultra_tiny_riscv32.S
+
+test_riscv32: bin/lz0 tests/test_rv32.c $(RISCV32_DEC_SRC)
+	@echo "=== Cross-compiling and running RISC-V 32 (RV32IC) tests under QEMU ==="
+	@test -n "$(RISCV32_LLD)" || { echo "error: ld.lld not found (install lld or set RISCV32_LLD)"; exit 1; }
+	mkdir -p tests/.rv32_obj
+	$(RISCV32_CLANG) --target=riscv32 -march=rv32ic -mabi=ilp32 -nostdlib -O2 -std=c11 -Wall -Wextra -Ilz0 -c tests/test_rv32.c -o tests/.rv32_obj/test_rv32.o
+	$(RISCV32_CLANG) --target=riscv32 -march=rv32ic -mabi=ilp32 -c lz0/lz0dec_tiny_riscv32.S -o tests/.rv32_obj/tiny.o
+	$(RISCV32_CLANG) --target=riscv32 -march=rv32ic -mabi=ilp32 -c lz0/lz0dec_ultra_tiny_riscv32.S -o tests/.rv32_obj/utiny.o
+	$(RISCV32_LLD) -m elf32lriscv -static tests/.rv32_obj/*.o -o tests/test_rv32_elf
+	rm -rf tests/.rv32_obj
+	$(RISCV32_EMU) ./tests/test_rv32_elf < /dev/null
+	$(PYTHON) -c 'import struct,subprocess,tempfile,os,sys; files=["bench/corpus/fields.c","bench/corpus/grammar.lsp","bench/corpus/xargs.1","bench/corpus/cp.html","bench/corpus/sum","bench/corpus/alice29.txt","bench/corpus/lz0_win64.exe"]; exec("with tempfile.TemporaryDirectory() as d:\n p=os.path.join(d,\"c.lz0\")\n for f in files:\n  o=open(f,\"rb\").read()\n  for l in (1,6,9):\n   subprocess.run([\"./bin/lz0\",\"c\",f\"-{l}\",f,p],check=True,stdout=subprocess.DEVNULL)\n   r=open(p,\"rb\").read()[8:]\n   sys.stdout.buffer.write(struct.pack(\"<II\",len(r),len(o))+r+o)")' | $(RISCV32_EMU) ./tests/test_rv32_elf
+	@echo "All RISC-V 32 (RV32IC) tests passed cleanly under QEMU!"
+
+riscv32: test_riscv32
+
 RUN_WIN ?= WINEDEBUG=-all wine
 WIN_DEC_SRC = lz0/lz0dec_ref.c lz0/lz0dec_min.c lz0/lz0dec_x86_64.S lz0/lz0dec_fast_x86_64.S lz0/lz0dec_tiny_x86_64.S lz0/lz0dec_ultra_tiny_x86_64.S
 
@@ -490,7 +512,7 @@ test_windows: windows
 
 clean:
 	rm -f bench/lz0_* bench/dump_rep bench/debug_a3 bench/count_bench bench/scatter_bench
-	rm -f bin/lz0* tests/test_vectors tests/test_boundary tests/test_malformed tests/test_fuzz tests/test_guard tests/test_simd tests/test_sa_probe tests/test_threadsafe tests/test_window tests/test_limits tests/test_ultra16 tests/test_guard_rust tests/*_arm64 tests/*_riscv64 tests/*.exe
+	rm -f bin/lz0* tests/test_vectors tests/test_boundary tests/test_malformed tests/test_fuzz tests/test_guard tests/test_simd tests/test_sa_probe tests/test_threadsafe tests/test_window tests/test_limits tests/test_ultra16 tests/test_guard_rust tests/test_rv32_elf tests/*_arm64 tests/*_riscv64 tests/*.exe
 	rm -rf dist build
 
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)

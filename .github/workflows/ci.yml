@@ -71,7 +71,9 @@ jobs:
             gcc-aarch64-linux-gnu \
             libc6-dev-arm64-cross \
             gcc-riscv64-linux-gnu \
-            libc6-dev-riscv64-cross
+            libc6-dev-riscv64-cross \
+            clang \
+            lld
           sudo apt-get install -y qemu-user-static || \
             sudo apt-get install -y qemu-user
 
@@ -92,6 +94,11 @@ jobs:
           fi
           echo "Using RISCV64_EMU_V=$RV64_EMU_V"
           make test_riscv64 RISCV64_EMU="$RV64_EMU" RISCV64_EMU_V="$RV64_EMU_V"
+
+      - name: Run RISC-V 32 (RV32IC) tests under QEMU
+        run: |
+          RV32_EMU="$(command -v qemu-riscv32-static || command -v qemu-riscv32)"
+          make test_riscv32 RISCV32_EMU="$RV32_EMU"
 
   windows-native:
     name: Windows x86-64 (MSYS2 MinGW-w64)

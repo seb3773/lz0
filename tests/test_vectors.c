@@ -108,6 +108,19 @@ static int check_raw(const char *name, const unsigned char *in, size_t n,
                 bad = 1;
             free(d);
         }
+#elif (defined(__riscv) && __riscv_xlen == 32)
+        unsigned char *d = (unsigned char *)malloc(n ? n : 1);
+        if (!d)
+            bad = 1;
+        else {
+            int dut = lz0dec_ultra_tiny_riscv32(raw, d);
+            if (dut != (int)n || memcmp(d, in, n))
+                bad = 1;
+            int dt = lz0dec_tiny_riscv32(raw, (int)rsz, d, (int)n);
+            if (dt != (int)n || memcmp(d, in, n))
+                bad = 1;
+            free(d);
+        }
 #endif
     }
     printf("%-16s n=%zu raw=%zu %s\n", name, n, rsz, bad ? "FAIL" : "ok");

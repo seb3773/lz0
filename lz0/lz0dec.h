@@ -74,6 +74,17 @@ int lz0dec_fast_riscv64(const unsigned char *in, int in_size,
                         unsigned char *out, int out_max);
 #endif
 
+#if defined(__ELF__) && (defined(__riscv) && __riscv_xlen == 32) && !defined(_WIN32)
+/*
+ * Ultra-Tiny ASM (RV32IC): 168 B, zero stack/table/unaligned access;
+ * UNCHECKED trusted-stream API.
+ */
+int lz0dec_ultra_tiny_riscv32(const unsigned char *in, unsigned char *out);
+/* Tiny ASM (RV32IC): 298 B, zero stack/table/unaligned access, full checks */
+int lz0dec_tiny_riscv32(const unsigned char *in, int in_size,
+                        unsigned char *out, int out_max);
+#endif
+
 #if (defined(__ELF__) || defined(_WIN32) || defined(__APPLE__)) && (defined(__x86_64__) || defined(_M_X64))
 #define lz0dec_fast lz0dec_fast_x86_64
 #define lz0dec_compact lz0dec_x86_64
@@ -89,6 +100,11 @@ int lz0dec_fast_riscv64(const unsigned char *in, int in_size,
 #define lz0dec_compact lz0dec_riscv64
 #define lz0dec_tiny lz0dec_tiny_riscv64
 #define lz0dec_ultra_tiny lz0dec_ultra_tiny_riscv64
+#elif defined(__ELF__) && (defined(__riscv) && __riscv_xlen == 32) && !defined(_WIN32)
+#define lz0dec_fast lz0dec_min
+#define lz0dec_compact lz0dec_min
+#define lz0dec_tiny lz0dec_tiny_riscv32
+#define lz0dec_ultra_tiny lz0dec_ultra_tiny_riscv32
 #else
 #define lz0dec_fast lz0dec_min
 #define lz0dec_compact lz0dec_min

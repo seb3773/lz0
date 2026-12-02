@@ -107,11 +107,11 @@ While standard LZ4 prioritizes extreme single-pass encoding throughput, **LZ4HC*
    On the raw textures and `star.png` in this set, LZ4 grows the file by about 0.3% to 0.4%. LZ0's per-window incompressible bailout emits `star.png` as a raw literal run (`355,671 B`, **100.00%**, `+5 B` framing overhead) at **~476–509 MB/s** encoding speed across all levels `-1..-9` (`350.4 KiB` peak heap, `24,755 MB/s` decode). On `avatar.jpg`, `-9` shrinks the input to **25,275 B (99.59%)**.
 4. **Minimal Decoder Footprint**:
    Despite decoding variable-bit Elias gamma codes and unbounded window offsets with full bounds validation (`PROT_NONE` guard-page verified), the standalone assembly decoders maintain a minimal `.text` footprint (`0` heap, `0` stack on ARM64/RV64):
-   - **Ultra-Tiny ASM (2-arg unchecked trusted stream)**: **117 B** (`x86 16-bit` real-mode `.bin`), **143 B** (`x86-64` ELF, `160 B` Win64 PE), **224 B** (`ARM64`), **188 B** (`RISC-V 64`)
-   - **Tiny ASM (full 4-arg safety contract)**: **288 B** (`x86-64`, `304 B` Win64), **376 B** (`ARM64`), **300 B** (`RISC-V 64`)
+   - **Ultra-Tiny ASM (2-arg unchecked trusted stream)**: **117 B** (`x86 16-bit` real-mode `.bin`), **143 B** (`x86-64` ELF, `160 B` Win64 PE), **168 B** (`RISC-V 32 RV32IC`), **224 B** (`ARM64`), **188 B** (`RISC-V 64`)
+   - **Tiny ASM (full 4-arg safety contract)**: **288 B** (`x86-64`, `304 B` Win64), **298 B** (`RISC-V 32 RV32IC`), **376 B** (`ARM64`), **300 B** (`RISC-V 64`)
    - **Compact ASM**: **1,151 B** (`x86-64`), **1,296 B** (`ARM64`), **1,056 B** (`RISC-V 64`)
    - **FAST ASM**: **2,898 B** (`x86-64`), **2,852 B** (`ARM64`), **3,280 B** (`RISC-V 64`)
-   - **Minimal C (`lz0dec_min.c` at `-Os`)**: **1,086 B** (`x86-64`), **1,004 B** (`ARM64`), **782 B** (`RISC-V 64`)
+   - **Minimal C (`lz0dec_min.c` at `-Os`)**: **1,086 B** (`x86-64`), **1,004 B** (`ARM64`), **782 B** (`RISC-V 64`), **1,020 B** (`RISC-V 32 RV32IMC`)
 5. **Decompression Throughput**:
    LZ4 decompresses text and binaries at ~2.4–3.9 GB/s, and faster on images. LZ0's FAST x86-64 decoder lands in the **402–1,316 MB/s** band on text and binaries (and **8.8–24.8 GB/s** on pre-compressed media). UPKR's C unpacker in the same table spans 16–175 MB/s.
 
@@ -137,6 +137,7 @@ make bench_dec_riscv64  # RISC-V 64 throughput micro-benchmarks (QEMU)
 | **x86-64** | **143 B** (`160 B` Win64) | **288 B** (`304 B` Win64) | 1,086 B | 1,151 B | 2,898 B |
 | **AArch64 / ARM64** | **224 B** | **376 B** | 1,004 B | 1,296 B | 2,852 B |
 | **RISC-V 64** | **188 B** | **300 B** | 782 B | 1,056 B | 3,280 B |
+| **RISC-V 32 (RV32IC)** | **168 B** | **298 B** | 1,020 B *(RV32IMC)* | — | — |
 
 ### Native x86-64 Decompression Throughput (`make bench_dec`)
 
