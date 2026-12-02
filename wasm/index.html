@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LZ0 WebAssembly Playground</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --ok: #3fb950;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1rem;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    main { max-width: 780px; margin: 0 auto; }
+    h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+    .sub { color: var(--muted); margin: 0 0 1.5rem; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .drop {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 1.75rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .drop.drag { border-color: var(--accent); }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin-top: 1rem;
+    }
+    button, select, input[type="range"] { accent-color: var(--accent); }
+    button {
+      background: var(--accent);
+      color: #0d1117;
+      border: 0;
+      border-radius: 6px;
+      padding: 0.5rem 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.75rem;
+    }
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem;
+    }
+    .stat .k { color: var(--muted); font-size: 0.8rem; }
+    .stat .v { font-size: 1.15rem; font-weight: 700; margin-top: 0.15rem; }
+    .ok { color: var(--ok); }
+    code { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>LZ0 WebAssembly Playground</h1>
+    <p class="sub">Client-side lossless compression (<code>lz0.wasm</code>, levels <code>1–9</code>) &amp; bit-exact verification running in a Web Worker.</p>
+
+    <section class="card">
+      <div id="drop" class="drop">
+        <strong>Drop a file here</strong> or click to pick one<br>
+        <small style="color:var(--muted)">Everything stays in your browser — zero server uploads.</small>
+        <input id="fileInput" type="file" hidden>
+      </div>
+      <div class="row">
+        <button class="secondary" id="sampleText">Sample: JSON/Text (64 KiB)</button>
+        <button class="secondary" id="sampleRep">Sample: Periodic (64 KiB)</button>
+        <label style="margin-left:auto">Level <strong id="lvlLabel">6</strong>:
+          <input id="level" type="range" min="1" max="9" value="6">
+        </label>
+        <button id="runBtn" disabled>Compress &amp; Verify</button>
+        <button id="dlBtn" class="secondary" disabled>Download .lz0</button>
+      </div>
+      <p id="status" style="color:var(--muted); margin:0.75rem 0 0">Select a file or sample to begin.</p>
+    </section>
+
+    <section class="card">
+      <div class="stats">
+        <div class="stat"><div class="k">Input Size</div><div class="v" id="sIn">—</div></div>
+        <div class="stat"><div class="k">Compressed (.lz0)</div><div class="v" id="sOut">—</div></div>
+        <div class="stat"><div class="k">Ratio</div><div class="v" id="sRatio">—</div></div>
+        <div class="stat"><div class="k">Encode Speed</div><div class="v" id="sEnc">—</div></div>
+        <div class="stat"><div class="k">Decode Speed</div><div class="v" id="sDec">—</div></div>
+        <div class="stat"><div class="k">Round-Trip</div><div class="v" id="sOk">—</div></div>
+      </div>
+    </section>
+
+    <p class="sub" style="text-align:center; font-size:0.85rem; margin-top:1.25rem">
+      <a href="https://github.com/seb3773/lz0" style="color:var(--accent); text-decoration:none">github.com/seb3773/lz0</a>
+      · Freestanding C → WASM32 (<code>137 KiB</code> raw / <code>46.1 KiB</code> gzipped)
+    </p>
+  </main>
+
+  <script type="module">
+    const worker = new Worker("./lz0.worker.mjs", { type: "module" });
+    let nextId = 1;
+    const pending = new Map();
+    worker.onmessage = (e) => {
+      const p = pending.get(e.data.id);
+      if (!p) return;
+      pending.delete(e.data.id);
+      e.data.ok ? p.resolve(e.data) : p.reject(new Error(e.data.error));
+    };
+    const callWorker = (op, data, level = 6) => new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      const copy = new Uint8Array(data);
+      worker.postMessage({ id, op, data: copy, level, container: true }, [copy.buffer]);
+    });
+
+    let currentName = "sample.bin";
+    let currentBytes = null;
+    let lastCompressed = null;
+
+    const $ = (id) => document.getElementById(id);
+    const fmtBytes = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1048576).toFixed(2)} MiB`;
+
+    $("level").oninput = () => { $("lvlLabel").textContent = $("level").value; };
+    const setInput = (name, bytes) => {
+      currentName = name;
+      currentBytes = bytes;
+      lastCompressed = null;
+      $("runBtn").disabled = false;
+      $("dlBtn").disabled = true;
+      $("sIn").textContent = fmtBytes(bytes.length);
+      $("status").textContent = `Loaded ${name} (${bytes.length.toLocaleString()} bytes).`;
+    };
+
+    const drop = $("drop");
+    drop.onclick = () => $("fileInput").click();
+    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("drag"); };
+    drop.ondragleave = () => drop.classList.remove("drag");
+    drop.ondrop = async (e) => {
+      e.preventDefault();
+      drop.classList.remove("drag");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) setInput(file.name, new Uint8Array(await file.arrayBuffer()));
+    };
+    $("fileInput").onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (file) setInput(file.name, new Uint8Array(await file.arrayBuffer()));
+    };
+
+    $("sampleText").onclick = () => {
+      const enc = new TextEncoder();
+      const row = '{"id":1042,"codec":"lz0","zeroAlloc":true,"note":"Asymmetric LZ compression with Elias gamma coding"}\n';
+      setInput("sample.jsonl", enc.encode(row.repeat(600)).subarray(0, 65536));
+    };
+    $("sampleRep").onclick = () => {
+      const buf = new Uint8Array(65536);
+      for (let i = 0; i < buf.length; i++) buf[i] = (i * 13) & 0x1f;
+      setInput("periodic.bin", buf);
+    };
+
+    $("runBtn").onclick = async () => {
+      if (!currentBytes) return;
+      const lvl = Number($("level").value);
+      $("runBtn").disabled = true;
+      $("status").textContent = `Compressing ${currentName} at level -${lvl}...`;
+      try {
+        const encRes = await callWorker("encode", currentBytes, lvl);
+        lastCompressed = encRes.result;
+        const decRes = await callWorker("decode", lastCompressed);
+        let ok = decRes.result.length === currentBytes.length;
+        for (let i = 0; ok && i < currentBytes.length; i++) {
+          if (decRes.result[i] !== currentBytes[i]) ok = false;
+        }
+        const mb = currentBytes.length / 1048576;
+        $("sOut").textContent = fmtBytes(lastCompressed.length);
+        $("sRatio").textContent = currentBytes.length ? `${(100 * lastCompressed.length / currentBytes.length).toFixed(2)}%` : "—";
+        $("sEnc").textContent = `${(mb / (encRes.elapsedMs / 1000)).toFixed(2)} MB/s`;
+        $("sDec").textContent = `${(mb / (decRes.elapsedMs / 1000)).toFixed(1)} MB/s`;
+        $("sOk").innerHTML = ok ? '<span class="ok">BIT-EXACT OK</span>' : "MISMATCH";
+        $("dlBtn").disabled = false;
+        $("status").textContent = `Done in ${encRes.elapsedMs.toFixed(1)} ms (WASM heap ${fmtBytes(encRes.wasmMemoryBytes)}).`;
+      } catch (err) {
+        $("status").textContent = `Error: ${err.message}`;
+      } finally {
+        $("runBtn").disabled = false;
+      }
+    };
+
+    $("dlBtn").onclick = () => {
+      if (!lastCompressed) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([lastCompressed], { type: "application/octet-stream" }));
+      a.download = `${currentName}.lz0`;
+      a.click();
+    };
+  </script>
+</body>
+</html>
+

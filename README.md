@@ -188,6 +188,26 @@ const out = new Uint8Array(containerUncompressedSize(lz0Bytes));
 const size = decodeContainer(lz0Bytes, out);
 ```
 
+### WebAssembly Full Codec & Live Demo (`wasm/`)
+
+**Live Browser Playground**: [Try LZ0 in your browser](https://seb3773.github.io/lz0/) (`wasm/index.html`, runs client-side in a Web Worker with zero uploads).
+
+The freestanding WASM32 build ([wasm/lz0.wasm](wasm/lz0.wasm), `137.0 KiB` raw / `46.1 KiB` gzipped — built directly from the unmodified C encoder and decoder via `clang --target=wasm32 -nostdlib` without Emscripten) pairs with an ESM wrapper ([wasm/lz0.mjs](wasm/lz0.mjs)) providing full encoding (`-1..-9`) and decoding in browsers, Node, Deno, and Bun:
+
+```javascript
+import { LZ0 } from "./wasm/lz0.mjs";
+
+const lz0 = await LZ0.create();
+const compressed = lz0.encode(rawBytes, { level: 6 }); // LZ01 container (or container: false)
+const restored = lz0.decode(compressed);
+```
+
+```bash
+make wasm         # optional: rebuild wasm/lz0.wasm (requires clang + wasm-ld / rust-lld)
+make test_wasm    # parity & allocator leak tests (Node)
+make bench_wasm   # encode/decode WASM throughput vs native CLI & js/lz0dec.mjs
+```
+
 ## Results
 
 Per-file numbers, the corpus, and the machine are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Compressed size over original size, from the totals there:
