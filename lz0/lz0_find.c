@@ -1635,8 +1635,45 @@ static LZ0_ALWAYS_INLINE int keep_candidate_gt2(lz0_finder *f, lz0_match *out, i
         m_score = match_score(m);
         if (m_score <= worst_score)
             return 0;
+    } else {
+        uint32_t bh = (m.offset * 2654435761u) >> 24;
+        uint64_t bbit = 1ull << (bh & 63u);
+        uint64_t bval = f->kc_bloom[bh >> 6];
+        if (!(bval & bbit)) {
+            out[cnt] = m;
+            f->kc_off[cnt] = m.offset;
+            f->kc_score[cnt] = match_score(m);
+            f->kc_bloom[bh >> 6] = bval | bbit;
+            f->kc_worst = -1;
+            *n = cnt + 1;
+            return 1;
+        }
     }
     return keep_candidate_slow(f, out, n, max_c, m, m_score, worst);
+}
+
+/* Install or refine a verified periodic segment [base, end) of period p. */
+static void sa_note_period(lz0_finder *f, uint32_t pos, uint32_t src, int ml) {
+    if (f->census || ml < 64 || src >= pos)
+        return;
+    uint32_t p = pos - src;
+    const unsigned char *in = f->in;
+    uint32_t n = f->n;
+    if (p == 0 || p > 4096 || p >= n)
+        return;
+    uint32_t end = pos + (uint32_t)ml;
+    if (end > n)
+        end = n;
+    if (f->per_p && pos < f->per_end && !(end >= f->per_end && p < f->per_p))
+        return;
+    if (end < n && in[end] == in[end - p])
+        return;
+    uint32_t base = src;
+    while (base > 0 && in[base - 1] == in[base - 1 + p])
+        base--;
+    f->per_p = p;
+    f->per_lo = base;
+    f->per_end = end;
 }
 
 static int sa_probe_side(lz0_finder *f, uint32_t pos, uint32_t src, int known,
@@ -1652,12 +1689,17 @@ static int sa_probe_side(lz0_finder *f, uint32_t pos, uint32_t src, int known,
             return 0;
         known = 2;
     }
-    if (known >= maxl)
+    int per = lz0_per_ml(f, pos, src, maxl);
+    if (per >= 0)
+        ml = per;
+    else if (known >= maxl)
         ml = maxl;
     else if (known > 0)
         ml = known + lz0_simd_matchlen(in + pos + known, in + src + known, maxl - known);
     else
         ml = lz0_simd_matchlen(in + pos, in + src, maxl);
+    if (per < 0 && ml >= 64)
+        sa_note_period(f, pos, src, ml);
     if (cen) {
         census_ml(cen, ml);
         cen->n_chain_check++;
@@ -1695,8 +1737,15 @@ static LZ0_ALWAYS_INLINE int sa_probe_side_fast(lz0_finder *f, const unsigned ch
                                                 uint32_t pos, uint32_t src, int minm, int maxl,
                                                 int *best_len, lz0_match *out, int *nout,
                                                 int max_c) {
-    int ml = (3 >= maxl) ? maxl
-                         : 3 + lz0_simd_matchlen(in + pos + 3, in + src + 3, maxl - 3);
+    int per = lz0_per_ml(f, pos, src, maxl);
+    int ml;
+    if (per >= 0)
+        ml = per;
+    else {
+        ml = (3 >= maxl) ? maxl : 3 + lz0_simd_matchlen(in + pos + 3, in + src + 3, maxl - 3);
+        if (ml >= 64)
+            sa_note_period(f, pos, src, ml);
+    }
     if (ml >= minm) {
         lz0_match m;
         m.offset = pos - src;
@@ -2223,8 +2272,15 @@ static int bt_update(lz0_finder *f, uint32_t pos, lz0_match *out, int maxout) {
         }
         int len = len0 < len1 ? len0 : len1;
         if (len < maxl && in[cur + len] == in[pos + len]) {
-            len++;
-            len += lz0_simd_matchlen(in + pos + len, in + cur + len, maxl - len);
+            int per = lz0_per_ml(f, pos, cur, maxl);
+            if (per >= 0)
+                len = per;
+            else {
+                len++;
+                len += lz0_simd_matchlen(in + pos + len, in + cur + len, maxl - len);
+                if (len >= 64)
+                    sa_note_period(f, pos, cur, len);
+            }
         }
         if (len > best) {
             best = len;
@@ -2345,7 +2401,15 @@ static LZ0_ALWAYS_INLINE int probe_tail(lz0_finder *f, const unsigned char *in, 
     int probe = *best_len > 0 ? *best_len : (minm - 1);
     if (probe > 0 && probe < maxl && in[src + probe] != in[pos + probe])
         return -1;
-    int ml = lz0_simd_matchlen(in + pos, in + src, maxl);
+    int per = lz0_per_ml(f, pos, src, maxl);
+    int ml;
+    if (per >= 0)
+        ml = per;
+    else {
+        ml = lz0_simd_matchlen(in + pos, in + src, maxl);
+        if (ml >= 64)
+            sa_note_period(f, pos, src, ml);
+    }
     census_ml(cen, ml);
     if (ml >= minm) {
         lz0_match m;

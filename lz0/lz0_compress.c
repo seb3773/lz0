@@ -695,6 +695,95 @@ static int compress_fast_greedy(const unsigned char *in, uint32_t n,
     return 0;
 }
 
+/* Smallest p <= 8192 such that s[i] == s[i - p] for every i >= p, or 0.
+ * KMP runs on at most 16 KiB (Fine & Wilf guarantees any period <= 8192 over
+ * the full input equals the minimal period of its 16 KiB prefix) followed by
+ * SIMD memcmp verification of the remaining buffer. */
+static uint32_t pure_period(const unsigned char *s, uint32_t n) {
+    if (n < 3)
+        return 0;
+    uint32_t km = n < 16384u ? n : 16384u;
+    uint32_t *pi = (uint32_t *)malloc((size_t)km * sizeof(uint32_t));
+    if (!pi)
+        return 0;
+    pi[0] = 0;
+    uint32_t k = 0;
+    for (uint32_t i = 1; i < km; i++) {
+        while (k > 0 && s[k] != s[i])
+            k = pi[k - 1];
+        if (s[k] == s[i])
+            k++;
+        pi[i] = k;
+    }
+    uint32_t border = pi[km - 1];
+    free(pi);
+    if (border < 2)
+        return 0;
+    uint32_t p = km - border;
+    if (p == 0 || p > 8192u || n < p + 2)
+        return 0;
+    if (p >= 2 && n < p + 4)
+        return 0;
+    if (n > km && memcmp(s, s + p, n - p) != 0)
+        return 0;
+    return p;
+}
+
+/* Level-9 ultra on a pure repeat whose first period is itself one literal
+ * emits exactly that literal plus one match of the tail at offset p
+ * (MatchLast when p == 1, because last_offset starts at 1). Doing it here
+ * skips the O(n) DP when p == 1 or tail >= 4 (avoiding 2..3-byte edge tails
+ * where literal extension / MatchLast(1) / high-entropy min_match differ). */
+static int emit_pure_period(const unsigned char *in, uint32_t n, const lz0_config *cfg,
+                            unsigned char **out, size_t *out_sz, lz0_stats *stats, double t0) {
+    if (cfg->parser != LZ0_PARSE_ULTRA || cfg->len_code != 3 || cfg->offset_lsb_bits != 8 ||
+        n > 0x00ffffffu || cfg->ultra_fine != 0 || cfg->ultra_inject != 0 ||
+        (!cfg->isolated && (lz0_ultra_fine != 0 || lz0_ultra_inject != 0)) ||
+        lz0_sdp_census_out || lz0_stream_census_out)
+        return 0;
+    uint32_t p = pure_period(in, n);
+    if (p == 0)
+        return 0;
+    unsigned char *pref = NULL;
+    size_t pref_sz = 0;
+    if (lz0_compress(in, p, &pref, &pref_sz, cfg, NULL) < 0) {
+        free(pref);
+        return 0;
+    }
+    unsigned char *lit = NULL;
+    size_t lit_sz = 0;
+    lz0_bitacct lit_acct;
+    int lit_rc = emit_single_literal(in, p, cfg, &lit, &lit_sz, &lit_acct);
+    int prefix_is_lit = (lit_rc == 0 && lit_sz == pref_sz && memcmp(lit, pref, lit_sz) == 0);
+    free(pref);
+    free(lit);
+    if (!prefix_is_lit)
+        return 0;
+
+    lz0_toklist tl;
+    lz0_toklist_init(&tl);
+    if (lz0_toklist_push(&tl, 0, p, 0) < 0 || lz0_toklist_push(&tl, p, n - p, p) < 0) {
+        lz0_toklist_free(&tl);
+        return 0;
+    }
+    lz0_bitacct acct;
+    double t1 = now_ms();
+    int rc = lz0_emit_cfg(in, n, &tl, out, out_sz, &acct, cfg);
+    double t3 = now_ms();
+    lz0_toklist_free(&tl);
+    if (rc != 0)
+        return -1;
+    uint32_t km = n < 16384u ? n : 16384u;
+    stats->peak_ram = (size_t)km * sizeof(uint32_t);
+    stats->n_literals = 1;
+    if (p == LZ0_INITIAL_OFFSET)
+        stats->n_last = 1;
+    else
+        stats->n_new = 1;
+    fill_compress_stats(stats, &acct, t0, t1, t1, t3);
+    return 1;
+}
+
 int lz0_compress(const unsigned char *in, size_t in_sz,
                  unsigned char **out, size_t *out_sz,
                  const lz0_config *cfg, lz0_stats *stats) {
@@ -727,6 +816,12 @@ int lz0_compress(const unsigned char *in, size_t in_sz,
             fill_compress_stats(stats, &acct, t0, t1, t1, t3);
         }
         return rc;
+    }
+
+    {
+        int pr = emit_pure_period(in, (uint32_t)in_sz, cfg, out, out_sz, stats, t0);
+        if (pr != 0)
+            return pr > 0 ? 0 : -1;
     }
 
     if (cfg->parser == LZ0_PARSE_GREEDY && cfg->sa_win <= 0 &&

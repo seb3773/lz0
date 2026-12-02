@@ -1199,9 +1199,12 @@ static int u_dp_run(lz0_finder *f, lz0_toklist *tl, int K, int exact) {
                         if (!has_census) {
                             if (i >= f->rle_start && i < f->rle_end && off <= i - f->rle_start)
                                 L = (int)(f->rle_end - i);
-                            else
-                                L = 1 + lz0_simd_matchlen(in + i + 1, in + i - off + 1,
-                                                          max_left - 1);
+                            else {
+                                int per = lz0_per_ml(f, i, i - off, max_left);
+                                L = per >= 0 ? per
+                                             : 1 + lz0_simd_matchlen(in + i + 1, in + i - off + 1,
+                                                                     max_left - 1);
+                            }
                         } else {
                             L = lz0_find_last_len(f, i, off);
                         }
@@ -1267,9 +1270,12 @@ static int u_dp_run(lz0_finder *f, lz0_toklist *tl, int K, int exact) {
                         if (!has_census) {
                             if (i >= f->rle_start && i < f->rle_end && off <= i - f->rle_start)
                                 L = (int)(f->rle_end - i);
-                            else
-                                L = 1 + lz0_simd_matchlen(in + i + 1, in + i - off + 1,
-                                                          max_left - 1);
+                            else {
+                                int per = lz0_per_ml(f, i, i - off, max_left);
+                                L = per >= 0 ? per
+                                             : 1 + lz0_simd_matchlen(in + i + 1, in + i - off + 1,
+                                                                     max_left - 1);
+                            }
                         } else {
                             L = lz0_find_last_len(f, i, off);
                         }
@@ -1343,7 +1349,9 @@ static int u_dp_run(lz0_finder *f, lz0_toklist *tl, int K, int exact) {
                     if (ml > max_left)
                         ml = max_left;
                 } else {
-                    ml = 2 + lz0_simd_matchlen(in + i + 2, in + i - off + 2, max_left - 2);
+                    int per = (off <= i) ? lz0_per_ml(f, i, i - off, max_left) : -1;
+                    ml = per >= 0 ? per
+                                  : 2 + lz0_simd_matchlen(in + i + 2, in + i - off + 2, max_left - 2);
                 }
                 if (ml >= 3 || always_len2 || lz0_is_len2_allowed(f, off)) {
                     cands[nc].offset = off;

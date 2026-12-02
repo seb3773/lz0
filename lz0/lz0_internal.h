@@ -111,7 +111,26 @@ typedef struct {
     uint32_t n_wins;
     uint32_t cur_win;
     size_t ultra_peak_ram;
+    /* Periodic segment cache: once a match proves in[i]==in[i+p] on
+     * [per_lo, per_end) (with a mismatch at per_end when per_end < n), later
+     * probes along offset multiples of p compute exact length in O(1). */
+    uint32_t per_p;
+    uint32_t per_lo;
+    uint32_t per_end;
 } lz0_finder;
+
+/* Length of a match already implied by an active periodic segment, or -1. */
+static inline int lz0_per_ml(const lz0_finder *f, uint32_t pos, uint32_t src, int maxl) {
+    if (__builtin_expect(!f || !f->per_p, 1))
+        return -1;
+    uint32_t p = f->per_p;
+    if (src < f->per_lo || src >= pos || pos >= f->per_end)
+        return -1;
+    if ((pos - src) % p != 0)
+        return -1;
+    int lim = (int)(f->per_end - pos);
+    return lim < maxl ? lim : maxl;
+}
 
 typedef struct {
     uint32_t pos;
