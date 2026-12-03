@@ -127,6 +127,56 @@ int main(void) {
     }
 #endif
 
+    /* 6. n > 16 MiB (0x00ffffff): exercises L9 fallback from ultra_sdp to SDP */
+#if SIZE_MAX > 0xffffffffu
+    {
+        size_t big_sz = (size_t)0x01000001u; /* 16 MiB + 1 byte */
+        unsigned char *big_in = (unsigned char *)malloc(big_sz);
+        unsigned char *big_dec = (unsigned char *)malloc(big_sz);
+        if (!big_in || !big_dec) {
+            printf("FAIL: OOM for >16MiB test\n");
+            free(big_in);
+            free(big_dec);
+            free(comp);
+            return 1;
+        }
+        uint32_t rng = 0x13579bdfu;
+        for (size_t i = 0; i < big_sz; i++) {
+            if ((i & 255u) < 192u) {
+                big_in[i] = (unsigned char)(' ' + ((i * 7u + (i >> 8)) % 95u));
+            } else {
+                rng = rng * 1664525u + 1013904223u;
+                big_in[i] = (unsigned char)(rng >> 24);
+            }
+        }
+        unsigned char *big_comp = NULL;
+        size_t big_csz = 0;
+        lz0_config cfg;
+        lz0_config_level(&cfg, 9);
+        /* Keep match search bounded and K=4 so >16 MiB ultra->SDP fallback stays fast under ASan/QEMU */
+        cfg.max_states = 4;
+        cfg.bt_depth = 2;
+        cfg.sa_win = 0;
+        cfg.max_candidates = 8;
+        cfg.sdp_fine_matches = 0;
+        cfg.deep_probe = 0;
+        cfg.hash4_probe = 0;
+        if (lz0_compress(big_in, big_sz, &big_comp, &big_csz, &cfg, NULL) != 0) {
+            printf("FAIL: L9 compress n>16MiB failed\n");
+            fail = 1;
+        } else {
+            int64_t dec = lz0_decompress_ex(big_comp, big_csz, big_dec, big_sz);
+            if (dec != (int64_t)big_sz || memcmp(big_dec, big_in, big_sz) != 0) {
+                printf("FAIL: L9 roundtrip n>16MiB failed (%lld)\n", (long long)dec);
+                fail = 1;
+            }
+            free(big_comp);
+        }
+        free(big_in);
+        free(big_dec);
+    }
+#endif
+
     free(comp);
     if (!fail)
         printf("limits ok\n");

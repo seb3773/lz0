@@ -290,3 +290,23 @@ The `lz0-dec` crate (`rust/lz0-dec`) targets embedded `#![no_std]` firmware and 
 - In Ultra mode (`-9`), `lz0_parse_ultra` (`lz0/lz0_ultra.c`) replaces flat per-byte dense tables with a tiered active-row slab pool (`8 / 32 / 48..256` slots, future rows freed as soon as expanded), open-addressed `htab[256]` lookup, `8x16` block-max eviction tracking, and a reference-counted DAG backtrack arena with lazy literal anchors — keeping peak heap within **`6.1–61.2 MiB`** while speeding up the 19-file corpus from `80.5s` (initial dense Ultra) and `24.2s` (exhaustive `K=64, sa_win=96`) down to **`11.4s`** (**2.4× faster than `-8`** on the same corpus). Inputs >= 16 MiB fall back cleanly to generic SDP `K=32`.
 - Level-9 hot loops (`lz0_u_row_prep`, `lz0_sa_scan_side`, row/candidate filters) run on hand-written SIMD across **x86-64 AVX2/SSE2**, **AArch64 NEON**, and **RISC-V 64 RVV 1.0**, verified bit-exact against scalar C (`make enc_tiers`, `make simd`, `make sa_probe`).
 - Match finding combines a depth-16 bounded binary-tree matcher (`bt_depth=16`) feeding `best_len` into `sa_thresh=12` before skewed suffix-array probing (`sa_win=16`, `sa_adapt=8`).
+
+
+---
+
+## Extended Structure Corpus (`bench/make_extended_corpus.py`, 9 files / 4,507,611 B)
+
+Generated via `python3 bench/make_extended_corpus.py` to cover data structures underrepresented in Canterbury/media (JSONL/CSV with 80–500 B key distances, ARM64/RV32IMC/WASM32 binaries, IEEE-754 float32/float64 telemetry, binary STL mesh, and MCU 64–128 KiB assets/firmware):
+
+| File | Size | `-1` | `-6` | `-8` | `-9` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `events_metrics.csv` | 1,048,576 | 391,086 | 309,121 | 305,778 | 302,680 |
+| `logs_structured.jsonl` | 1,048,576 | 277,845 | 217,426 | 212,428 | 207,361 |
+| `lz0_arm64_elf.bin` | 67,824 | 33,747 | 29,131 | 28,736 | 28,423 |
+| `lz0_rv32imc_objs.bin` | 9,108 | 4,152 | 3,695 | 3,621 | 3,597 |
+| `lz0_wasm32.wasm` | 140,265 | 56,599 | 46,481 | 45,846 | 45,408 |
+| `mcu_dtb_fw_128k.bin` | 131,072 | 76,045 | 72,658 | 67,899 | 65,442 |
+| `mcu_font_sprites_64k.bin` | 65,536 | 20,347 | 15,002 | 14,517 | 14,141 |
+| `mesh_torus.stl` | 1,000,084 | 287,680 | 230,528 | 228,780 | 227,941 |
+| `telemetry_f32_f64.bin` | 1,048,576 | 750,057 | 737,160 | 731,967 | 731,352 |
+| **Total (9 files, AVX2)** | **4,507,611** | **1,807,448 (40.10%, 54.00 ms)** | **1,563,871 (34.69%, 4.43 s)** | **1,531,073 (33.97%, 8.24 s)** | **1,516,943 (33.65%, 10.37 s)** |
