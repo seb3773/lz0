@@ -1,6 +1,6 @@
 {
   "name": "@seb3773/lz0",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "LZ0 v0.1 lossless compression: freestanding WASM32 encoder/decoder + zero-dependency pure-JS decoder",
   "type": "module",
   "license": "MIT",

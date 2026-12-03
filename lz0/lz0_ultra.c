@@ -124,10 +124,6 @@ static inline int u_cost_lit(int len) {
     return 1 + u_elias(len) + (len << 3);
 }
 
-static inline int u_cost_last(int len) {
-    return 1 + u_elias(len);
-}
-
 static inline int u_len_new(int len) {
     int v = len - 1;
     return v <= 7 ? 3 : 3 + u_elias(v - 7);
