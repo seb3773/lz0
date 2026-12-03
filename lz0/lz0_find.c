@@ -1695,13 +1695,37 @@ int lz0_find_matches(lz0_finder *f, uint32_t pos, uint32_t last_offset,
     }
     if (nb > 0) {
         for (int k = 0; k < nb; k++) {
-            int dup = lz0_simd_find_off(out, nout, bm[k].offset);
+            uint32_t off = bm[k].offset;
+            uint32_t bh = (off * 2654435761u) >> 24;
+            uint64_t bbit = 1ull << (bh & 63u);
+            uint64_t bval = f->kc_bloom[bh >> 6];
+            int dup = (bval & bbit) ? lz0_simd_find_u32(f->kc_off, nout, off) : -1;
             if (dup >= 0) {
                 if (bm[k].length > out[dup].length)
                     out[dup].length = bm[k].length;
             } else if (nout < 64) {
-                out[nout++] = bm[k];
+                out[nout] = bm[k];
+                f->kc_off[nout] = off;
+                f->kc_bloom[bh >> 6] = bval | bbit;
+                nout++;
             }
+        }
+        /* In 2-state SDP with SA (-5/-6), entries strictly Pareto-dominated by the
+         * closest best_len match tie/pollute the 2-slot row and MRU cache. */
+        if (f->opts.parser != LZ0_PARSE_ULTRA && f->opts.max_states <= 2 &&
+            f->opts.sa_win > 0 && nout > 4) {
+            uint32_t best_off = UINT32_MAX;
+            for (int j = 0; j < nout; j++) {
+                if ((int)out[j].length == best_len && out[j].offset < best_off)
+                    best_off = out[j].offset;
+            }
+            int w = 0;
+            for (int j = 0; j < nout; j++) {
+                if (out[j].offset > best_off && (int)out[j].length <= best_len)
+                    continue;
+                out[w++] = out[j];
+            }
+            nout = w;
         }
     }
     /* move-to-front of the useful offsets into the MRU list (vector kernel,

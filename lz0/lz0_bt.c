@@ -19,11 +19,16 @@ int lz0_bt_update(lz0_finder *f, uint32_t pos, lz0_match *out, int maxout) {
         uint32_t c2 = f->bt_head2[h2];
         f->bt_head2[h2] = pos;
         if (out && c2 != LZ0_CHAIN_NIL && maxout > 0) {
-            int ml = lz0_simd_matchlen(in + pos, in + c2, (int)(n - pos));
-            if (ml >= 2 && (ml > 2 || lz0_is_len2_allowed(f, pos - c2))) {
-                out[nout].offset = pos - c2;
-                out[nout].length = (uint32_t)ml;
-                nout++;
+            int max2 = (int)(n - pos);
+            if (lz0_ld16(in + pos) == lz0_ld16(in + c2)) {
+                int ml = 2;
+                if (max2 >= 3 && in[pos + 2] == in[c2 + 2])
+                    ml = max2 > 3 ? 3 + lz0_simd_matchlen(in + pos + 3, in + c2 + 3, max2 - 3) : 3;
+                if (ml > 2 || lz0_is_len2_allowed(f, pos - c2)) {
+                    out[nout].offset = pos - c2;
+                    out[nout].length = (uint32_t)ml;
+                    nout++;
+                }
             }
         }
     }
