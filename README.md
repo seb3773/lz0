@@ -80,8 +80,8 @@ The nine compression levels map to five distinct search presets tuned for speed,
 | `1` | Streaming low-RAM greedy (`compress_fast_greedy`), 2-slot hash buckets, 4 candidates, no suffix array (`sa_win=0`) — fast low-RAM mode (`1.01–3.95 B/byte` peak heap) |
 | `2` | SDP (`K=2`), hash chain 4, 8 candidates, no suffix array (`sa_win=0`) |
 | `3` | SDP (`K=2`), hash chain 4, 8 candidates, suffix-array window 4 (`sa_adapt=1`) |
-| `4–6` | SDP (`K=2`), hash chain 8, 16 candidates, suffix-array window 16 (`sa_adapt=1`), selective fine match emission. Level 6 is the default. |
-| `7–8` | SDP (`K=8`), hash chain 32, 32 candidates, suffix-array window 64 (`sa_adapt=1`), hash-chain skip list |
+| `4–6` | SDP (`K=2`), depth-8 BT finder feeding `sa_thresh=10`, 16 candidates, suffix-array window 4 (`sa_adapt=6`). Level 6 is the default. |
+| `7–8` | SDP (`K=6`), depth-10 BT finder feeding `sa_thresh=12`, 32 candidates, suffix-array window 8 (`sa_adapt=8`) |
 | `9` | Ultra tiered-SoA parser (`K=48`, `ultra_margin=8`, depth-16 BT finder feeding `sa_thresh=12`, suffix-array window 16 with `sa_adapt=8`) |
 
 ## Library
@@ -215,8 +215,8 @@ Per-file numbers, the corpus, and the machine are in [docs/BENCHMARKS.md](docs/B
 
 | Set | Raw | LZ4 | LZ4HC -9 | LZ0 -1 | LZ0 -6 | LZ0 -9 |
 |---|---:|---:|---:|---:|---:|---:|
-| 19 files | 5,861,382 B | 64.43% | 53.46% | 53.47% | 45.14% | 43.47% |
-| 8 concatenated blobs | 16,252,928 B | 80.85% | 75.82% | — | 67.72% | 67.07% |
+| 19 files | 5,861,382 B | 64.43% | 53.46% | 53.47% | 44.62% | 43.47% |
+| 8 concatenated blobs | 16,252,928 B | 80.85% | 75.82% | — | 67.48% | 67.07% |
 
 The blob set is heavy with PNG, which is why those ratios sit higher. UPKR is smaller on text, executables, and `kennedy.xls` (6.30% against 19.05% for LZ0 -9). LZ0 -9 is smaller than UPKR on the already-compressed samples in that set (`avatar.jpg`, `star.png`, `break.mp3`), and early incompressible bailout keeps `star.png` at `100.00%` (`+5 B`) across all levels `-1..-9`. ZX0 is slightly smaller than LZ0 -9 on `fields.c` and `sum`. It was not run on the larger files.
 

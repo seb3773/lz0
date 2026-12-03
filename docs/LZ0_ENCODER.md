@@ -1,20 +1,20 @@
 # LZ0 encoder
 
-Version: 0.1
+Version: 0.1 (v0.8+ presets)
 
 This document is **informative**. The raw bitstream is defined by `LZ0_FORMAT.md`. An encoder may use any method that emits a valid stream.
 
-The production encoder in this repository is frozen H2C8. It is not required to reimplement it in order to decode LZ0.
+The historical baseline `H2C8` preset is preserved via `lz0_h2c8_apply()`; production levels `-1..-9` (`lz0_config_level()`) now pair bounded binary-tree matching with adaptive suffix-array probing (`sa_thresh` / `sa_adapt`). It is not required to reimplement it in order to decode LZ0.
 
-## Pipeline
+## Pipeline (SDP levels 2..8 and Ultra level 9)
 
 ```
 input
-  -> hash3 chain finder (max_chain=8, 2^k skip, jump_levels=0)
-  -> SA-IS suffix array + rank
-  -> adaptive SA probe +/-4, then +/-8, then +/-16 if best_len < 16
-  -> candidate set (max 16)
-  -> sparse DP, K=2 live states
+  -> fast probes (bin40, MRU, strides, 2D diag, RLE/period cache)
+  -> bounded binary tree (bt_depth=8..16 in levels 4..9) or hash3 chain (levels 1..3)
+  -> adaptive SA probe (skipped when best_len >= sa_thresh)
+  -> candidate set (16..32)
+  -> sparse DP (K=2..6, levels 2..8) or Tiered-SoA Ultra DP (K=48, level 9)
   -> LEN=3 plateau emission
   -> token list
   -> bitstream (LSB=8, LEN=3)
@@ -74,11 +74,15 @@ Level 9 uses `lz0_parse_ultra` (`lz0/lz0_ultra.c`) instead of the generic SDP:
 - Reference-counted DAG backtrack arena (`u_bt_node`) with lazy literal
   anchor materialization.
 - By default (`lz0_config_level(cfg, 9)`), state count is pinned at
-  `ultra_states = 64`, `ultra_margin = 12`, `ultra_fine = 0`, `ultra_inject = 0`,
-  with a depth-16 bounded binary-tree matcher (`bt_depth = 16`, `sa_hybrid = 0`),
-  `max_candidates = 32`, and suffix-array window `sa_win = 96` (`sa_adapt = 2`
-  skewed probing). When `ultra_states <= 0`, automatic sizing computes
+  `ultra_states = 48`, `ultra_margin = 8`, `ultra_fine = 0`, `ultra_inject = 0`,
+  with a depth-16 bounded binary-tree matcher (`bt_depth = 16`, `sa_hybrid = 0`,
+  `sa_thresh = 12`), `max_candidates = 32`, and suffix-array window
+  `sa_win = 16` (`sa_adapt = 8` skewed probing). When `ultra_states <= 0`, automatic sizing computes
   `K = ultra_budget / ((n + 1) * 12)` (`768 MiB` default), clamped to `12..128`.
+  Levels `4..6` (`bt_depth=8`, `max_states=2`, `sa_win=4`, `sa_thresh=10`,
+  `sa_adapt=6`, `sdp_fine_matches=0`) and `7..8` (`bt_depth=10`, `max_states=6`,
+  `sa_win=8`, `sa_thresh=12`, `sa_adapt=8`) use the same BT-before-SA threshold
+  mechanism inside generic SDP.
 - Margin prune: a state costing more than `row_best + ultra_margin + elias(msb(offset))`
   bits is dropped (a single repeat match cannot win that back in practice).
 - Length-2 matches are allowed at any offset (`lz0_len2_max_off = 0`).

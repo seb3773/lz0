@@ -99,36 +99,39 @@ void lz0_config_level(lz0_config *cfg, int level) {
         cfg->deep_probe = 0;
         cfg->hash4_probe = 0;
     } else if (level <= 6) {
-        // Standard H2C8 (Default)
+        // Balanced BT + fast SA (Default)
         cfg->min_match = 2;
-        cfg->max_chain = 8;
+        cfg->max_chain = 0;
         cfg->max_candidates = 16;
         cfg->parser = LZ0_PARSE_SDP;
         cfg->score_k = 8;
         cfg->max_states = 2;
         cfg->jump_levels = 0;
-        cfg->bt_depth = 0;
-        cfg->sa_win = 16;
-        cfg->sa_adapt = 1;
-        cfg->sdp_fine_matches = 2;
+        cfg->bt_depth = 8;
+        cfg->sa_win = 4;
+        cfg->sa_hybrid = 0;
+        cfg->sa_thresh = 10;
+        cfg->sa_adapt = 6;
+        cfg->sdp_fine_matches = 0;
         cfg->deep_probe = 0;
         cfg->hash4_probe = 0;
     } else if (level <= 8) {
-        // High compression
+        // High compression (SDP K=6 + BT10)
         cfg->min_match = 2;
-        cfg->max_chain = 32;
+        cfg->max_chain = 0;
         cfg->max_candidates = 32;
         cfg->parser = LZ0_PARSE_SDP;
         cfg->score_k = 8;
-        cfg->max_states = 8;
-        /* hash-chain skip list: exact, turns long chain walks into jumps */
-        cfg->jump_levels = LZ0_SKIP_LEVELS_HIGH;
-        cfg->bt_depth = 0;
-        cfg->sa_win = 64;
-        cfg->sa_adapt = 1;
+        cfg->max_states = 6;
+        cfg->jump_levels = 0;
+        cfg->bt_depth = 10;
+        cfg->sa_win = 8;
+        cfg->sa_hybrid = 0;
+        cfg->sa_thresh = 12;
+        cfg->sa_adapt = 8;
         cfg->sdp_fine_matches = 1;
-        cfg->deep_probe = 2;
-        cfg->hash4_probe = 1;
+        cfg->deep_probe = 0;
+        cfg->hash4_probe = 0;
     } else {
         // Level 9: Ultra maximal compression (dedicated ultra parser)
         cfg->min_match = 2;
