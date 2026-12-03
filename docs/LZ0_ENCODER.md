@@ -14,7 +14,7 @@ input
   -> bounded binary tree (bt_depth=6..24 in levels 4..9) or hash3 chain (levels 1..4)
   -> adaptive SA probe (skipped when best_len >= sa_thresh)
   -> candidate set (16..32)
-  -> sparse DP (K=2, levels 2..6) or Tiered-SoA Ultra DP (K=8..40, levels 7..9)
+  -> sparse DP (K=2, levels 2..6) or Tiered-SoA Ultra DP (K=8..48, levels 7..9)
   -> LEN=3 plateau emission
   -> token list
   -> bitstream (LSB=8, LEN=3)
@@ -67,17 +67,17 @@ Same semantics as the format:
 
 Levels 7..9 use `lz0_parse_ultra` (`lz0/lz0_ultra.c`) instead of the generic SDP:
 
-- Tiered active-row SoA slab pool (`8 / 32 / 40|128|256` slots, future rows
+- Tiered active-row SoA slab pool (`8 / 32 / 48|128|256` slots, future rows
   only, returned to slab free lists once expanded), with a 64-bit Bloom filter
   (tier 0), open-addressed `htab[256]` lookup (tier 2), `8x16` block-max
   eviction tracking, and cached worst-cost early reject.
 - Reference-counted DAG backtrack arena (`u_bt_node`) with lazy literal
   anchor materialization.
 - By default at level 9 (`lz0_config_level(cfg, 9)`), state count is pinned at
-  `ultra_states = 40`, `ultra_margin = 8`, `ultra_fine = 0`, `ultra_inject = 0`,
+  `ultra_states = 48`, `ultra_margin = 8`, `ultra_fine = 0`, `ultra_inject = 0`,
   with a depth-24 bounded binary-tree matcher (`bt_depth = 24`, `sa_hybrid = 0`,
   `sa_thresh = 12`), `max_candidates = 32`, and suffix-array window
-  `sa_win = 12` (`sa_adapt = 8` skewed probing). When `ultra_states <= 0`, automatic sizing computes
+  `sa_win = 16` (`sa_adapt = 8` skewed probing). When `ultra_states <= 0`, automatic sizing computes
   `K = ultra_budget / ((n + 1) * 12)` (`768 MiB` default), clamped to `12..128`.
   Levels `4` (`bt_depth=6, max_chain=4, sa_win=0`), `5` (`bt_depth=6, sa_win=2, sa_thresh=8, sa_adapt=4`),
   and `6` (`bt_depth=8, sa_win=4, sa_thresh=10, sa_adapt=6`) use generic SDP `K=2`, while

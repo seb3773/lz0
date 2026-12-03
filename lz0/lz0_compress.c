@@ -192,7 +192,7 @@ void lz0_config_level(lz0_config *cfg, int level) {
         cfg->ultra_fine = 0;
         cfg->ultra_inject = 0;
     } else {
-        // Level 9: Ultra maximal compression (BT24 + SA12 + Ultra K=40)
+        // Level 9: Ultra maximal compression (BT24 + SA16 + Ultra K=48)
         cfg->min_match = 2;
         cfg->max_chain = 0;
         cfg->max_candidates = 32;
@@ -201,7 +201,7 @@ void lz0_config_level(lz0_config *cfg, int level) {
         cfg->max_states = 32;
         cfg->jump_levels = LZ0_SKIP_LEVELS_HIGH;
         cfg->bt_depth = 24;
-        cfg->sa_win = 12;
+        cfg->sa_win = 16;
         cfg->sa_multiscale = 0;
         cfg->sa_hybrid = 0;
         cfg->sa_thresh = 12;
@@ -211,7 +211,7 @@ void lz0_config_level(lz0_config *cfg, int level) {
         cfg->hash4_probe = 0;
         cfg->len2_max_off = 0;
         cfg->rle_tail = 64;
-        cfg->ultra_states = 40;
+        cfg->ultra_states = 48;
         cfg->ultra_margin = 8;
         cfg->ultra_fine = 0;
         cfg->ultra_inject = 0;
