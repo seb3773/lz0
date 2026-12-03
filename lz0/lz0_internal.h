@@ -178,6 +178,7 @@ int lz0_matchlen(const unsigned char *a, const unsigned char *b, int max);
 int lz0_find_matches(lz0_finder *f, uint32_t pos, uint32_t last_offset,
                      lz0_match *out, int *last_len);
 int lz0_find_last_len(lz0_finder *f, uint32_t pos, uint32_t last_offset);
+/* Deprecated experimental tuning globals: prefer lz0_config fields with isolated = 1. */
 extern int lz0_force_chain_walk;
 extern int lz0_chain_prune;
 extern int lz0_chain_noskip;

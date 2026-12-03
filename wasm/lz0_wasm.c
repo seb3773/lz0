@@ -27,53 +27,20 @@ uint8_t *lz0_wasm_compress(const uint8_t *in, uint32_t in_size, int level,
         return NULL;
     *out_len = 0;
 
-    if (in_size == 0) {
-        if (!container)
-            return NULL;
-        uint8_t *hdr = (uint8_t *)malloc(8u);
-        if (!hdr)
-            return NULL;
-        hdr[0] = 'L';
-        hdr[1] = 'Z';
-        hdr[2] = '0';
-        hdr[3] = '1';
-        hdr[4] = hdr[5] = hdr[6] = hdr[7] = 0;
-        *out_len = 8u;
-        return hdr;
-    }
-    if (!in)
-        return NULL;
-
     lz0_config cfg;
     lz0_config_level(&cfg, level);
 
-    unsigned char *raw = NULL;
-    size_t raw_sz = 0;
-    if (lz0_compress(in, (size_t)in_size, &raw, &raw_sz, &cfg, NULL) != 0)
-        return NULL;
-
-    if (!container) {
-        *out_len = (uint32_t)raw_sz;
-        return (uint8_t *)raw;
-    }
-
-    uint8_t *pkg = (uint8_t *)malloc(8u + raw_sz);
-    if (!pkg) {
-        free(raw);
+    unsigned char *out = NULL;
+    size_t out_sz = 0;
+    int rc = container
+        ? lz0_compress_container(in, (size_t)in_size, &out, &out_sz, &cfg, NULL)
+        : lz0_compress(in, (size_t)in_size, &out, &out_sz, &cfg, NULL);
+    if (rc != 0 || out_sz > (size_t)UINT32_MAX) {
+        free(out);
         return NULL;
     }
-    pkg[0] = 'L';
-    pkg[1] = 'Z';
-    pkg[2] = '0';
-    pkg[3] = '1';
-    pkg[4] = (uint8_t)(in_size & 0xffu);
-    pkg[5] = (uint8_t)((in_size >> 8) & 0xffu);
-    pkg[6] = (uint8_t)((in_size >> 16) & 0xffu);
-    pkg[7] = (uint8_t)((in_size >> 24) & 0xffu);
-    memcpy(pkg + 8, raw, raw_sz);
-    free(raw);
-    *out_len = (uint32_t)(8u + raw_sz);
-    return pkg;
+    *out_len = (uint32_t)out_sz;
+    return (uint8_t *)out;
 }
 
 WASM_EXPORT("lz0_wasm_decompress_raw")

@@ -16,7 +16,7 @@ ZX0_SRC = zx0_compressor/compress.c zx0_compressor/optimize.c \
 # and other targets fall back to the portable C tier in lz0_simd.c).
 LZ0_SIMD_SRC = lz0/lz0_simd.c lz0/lz0_simd_x86_64.S lz0/lz0_simd_arm64.S lz0/lz0_simd_riscv64.S
 
-LZ0_SRC = lz0/lz0_cost.c lz0/lz0_find.c lz0/lz0_parse.c \
+LZ0_SRC = lz0/lz0_cost.c lz0/lz0_find.c lz0/lz0_sa.c lz0/lz0_bt.c lz0/lz0_parse.c \
           lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c \
           $(LZ0_SIMD_SRC)
 
@@ -282,6 +282,12 @@ tests/test_fuzz: tests/test_fuzz.c $(LZ0_SRC) $(LZ0DEC_SRC)
 
 fuzz: tests/test_fuzz
 	./tests/test_fuzz
+
+tests/fuzz_libfuzzer: tests/fuzz_libfuzzer.c $(LZ0_SRC) $(LZ0DEC_SRC)
+	clang -O2 -g -fsanitize=fuzzer,address,undefined -Izx0_compressor -Izx0_decompressor -Ilz0 -DLZ0_VERSION=\"$(VERSION)\" -o $@ tests/fuzz_libfuzzer.c $(LZ0_SRC) $(LZ0DEC_SRC)
+
+fuzz_libfuzzer: tests/fuzz_libfuzzer
+	./tests/fuzz_libfuzzer -max_total_time=10
 
 tests/test_simd: tests/test_simd.c $(LZ0_SIMD_SRC) lz0/lz0_simd.h
 	$(CC) $(CFLAGS) -o $@ tests/test_simd.c $(LZ0_SIMD_SRC)

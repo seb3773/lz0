@@ -8,6 +8,8 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include "../lz0/lz0_find.c"
+#include "../lz0/lz0_sa.c"
+#include "../lz0/lz0_bt.c"
 
 static int sa_ref_side(lz0_finder *f, uint32_t pos, uint32_t src, int known,
                          int minm, int maxl, int *best_len, lz0_match *out, int *nout,

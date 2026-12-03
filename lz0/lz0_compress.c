@@ -929,3 +929,54 @@ int lz0_compress(const unsigned char *in, size_t in_sz,
     lz0_finder_free(&f);
     return rc;
 }
+
+int lz0_compress_container(const unsigned char *in, size_t in_sz,
+                           unsigned char **out, size_t *out_sz,
+                           const lz0_config *cfg, lz0_stats *stats) {
+    if (!out || !out_sz || in_sz > 0xffffffffu)
+        return -1;
+    *out = NULL;
+    *out_sz = 0;
+    if (in_sz == 0) {
+        unsigned char *hdr = (unsigned char *)malloc(LZ0_CONTAINER_HDR_SIZE);
+        if (!hdr)
+            return -1;
+        hdr[0] = 'L';
+        hdr[1] = 'Z';
+        hdr[2] = '0';
+        hdr[3] = '1';
+        hdr[4] = hdr[5] = hdr[6] = hdr[7] = 0;
+        if (stats)
+            memset(stats, 0, sizeof(*stats));
+        *out = hdr;
+        *out_sz = LZ0_CONTAINER_HDR_SIZE;
+        return 0;
+    }
+    if (!in)
+        return -1;
+
+    unsigned char *raw = NULL;
+    size_t raw_sz = 0;
+    if (lz0_compress(in, in_sz, &raw, &raw_sz, cfg, stats) != 0)
+        return -1;
+
+    unsigned char *cont = (unsigned char *)malloc(LZ0_CONTAINER_HDR_SIZE + raw_sz);
+    if (!cont) {
+        free(raw);
+        return -1;
+    }
+    uint32_t sz32 = (uint32_t)in_sz;
+    cont[0] = 'L';
+    cont[1] = 'Z';
+    cont[2] = '0';
+    cont[3] = '1';
+    cont[4] = (unsigned char)(sz32 & 0xffu);
+    cont[5] = (unsigned char)((sz32 >> 8) & 0xffu);
+    cont[6] = (unsigned char)((sz32 >> 16) & 0xffu);
+    cont[7] = (unsigned char)((sz32 >> 24) & 0xffu);
+    memcpy(cont + LZ0_CONTAINER_HDR_SIZE, raw, raw_sz);
+    free(raw);
+    *out = cont;
+    *out_sz = LZ0_CONTAINER_HDR_SIZE + raw_sz;
+    return 0;
+}

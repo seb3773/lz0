@@ -29,41 +29,18 @@ static int cmd_c(const char *in_path, const char *out_path, int level) {
         free(in);
         return 1;
     }
-    unsigned char *raw = NULL;
-    size_t rsz = 0;
+    unsigned char *cont = NULL;
+    size_t csz = 0;
     lz0_config cfg;
     lz0_stats st;
     lz0_config_level(&cfg, level);
-    if (n == 0) {
-        unsigned char cont[8] = {'L', 'Z', '0', '1', 0, 0, 0, 0};
-        int rc = lz0_cli_write(out_path, cont, 8);
-        free(in);
-        return rc != 0;
-    }
-    if (lz0_compress(in, n, &raw, &rsz, &cfg, &st) != 0) {
+    if (lz0_compress_container(in, n, &cont, &csz, &cfg, &st) != 0) {
         fprintf(stderr, "lz0: compress failed\n");
         free(in);
         return 1;
     }
-    unsigned char *cont = (unsigned char *)malloc(8 + rsz);
-    if (!cont) {
-        free(raw);
-        free(in);
-        return 1;
-    }
-    cont[0] = 'L';
-    cont[1] = 'Z';
-    cont[2] = '0';
-    cont[3] = '1';
-    uint32_t sz = (uint32_t)n;
-    cont[4] = (unsigned char)(sz & 255);
-    cont[5] = (unsigned char)((sz >> 8) & 255);
-    cont[6] = (unsigned char)((sz >> 16) & 255);
-    cont[7] = (unsigned char)((sz >> 24) & 255);
-    memcpy(cont + 8, raw, rsz);
-    int rc = lz0_cli_write(out_path, cont, 8 + rsz);
+    int rc = lz0_cli_write(out_path, cont, csz);
     free(cont);
-    free(raw);
     free(in);
     return rc != 0;
 }
@@ -75,22 +52,16 @@ static int cmd_d(const char *in_path, const char *out_path) {
         fprintf(stderr, "lz0: cannot read %s\n", in_path);
         return 1;
     }
-    if (n < 8 || memcmp(cont, "LZ01", 4) != 0) {
-        fprintf(stderr, "lz0: not an LZ01 container\n");
+    uint32_t sz = 0;
+    if (lz0_container_uncompressed_size(cont, n, &sz) != 0) {
+        fprintf(stderr, "lz0: not a valid LZ01 container\n");
         free(cont);
         return 1;
     }
-    uint32_t sz = (uint32_t)cont[4] | ((uint32_t)cont[5] << 8) |
-                  ((uint32_t)cont[6] << 16) | ((uint32_t)cont[7] << 24);
-    unsigned char *pay = cont + 8;
-    size_t psz = n - 8;
+    unsigned char *pay = cont + LZ0_CONTAINER_HDR_SIZE;
+    size_t psz = n - LZ0_CONTAINER_HDR_SIZE;
     if (sz == 0) {
-        int rc = 0;
-        if (psz != 0) {
-            fprintf(stderr, "lz0: empty size with nonempty payload\n");
-            rc = 1;
-        } else if (lz0_cli_write(out_path, NULL, 0) != 0)
-            rc = 1;
+        int rc = (lz0_cli_write(out_path, NULL, 0) != 0);
         free(cont);
         return rc;
     }

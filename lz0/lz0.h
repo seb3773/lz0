@@ -84,8 +84,10 @@ typedef struct {
 extern int lz0_offset_lsb_bits;
 extern int lz0_len_code;
 
+/* Deprecated legacy tuning globals: prefer lz0_config fields with isolated = 1. */
 void lz0_config_default(lz0_config *cfg, lz0_parse_t parser);
 void lz0_config_level(lz0_config *cfg, int level);
+/* Deprecated: legacy H2C8 preset helper; use lz0_config_level(&cfg, 6). */
 void lz0_h2c8_apply(void);
 
 int lz0_compress(const unsigned char *in, size_t in_sz,
@@ -97,6 +99,19 @@ int lz0_decompress_to(const unsigned char *in, int in_size,
 
 int64_t lz0_decompress_ex(const unsigned char *in, size_t in_size,
                           unsigned char *out, size_t out_max);
+
+/* Standard 8-byte "LZ01" + LE uint32 uncompressed size container helpers. */
+#define LZ0_CONTAINER_HDR_SIZE 8u
+
+int lz0_container_uncompressed_size(const unsigned char *in, size_t in_sz,
+                                    uint32_t *out_sz);
+
+int lz0_compress_container(const unsigned char *in, size_t in_sz,
+                           unsigned char **out, size_t *out_sz,
+                           const lz0_config *cfg, lz0_stats *stats);
+
+int64_t lz0_decompress_container(const unsigned char *in, size_t in_sz,
+                                 unsigned char *out, size_t out_max);
 
 #ifdef __cplusplus
 }

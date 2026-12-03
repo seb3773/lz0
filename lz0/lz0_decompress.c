@@ -259,3 +259,33 @@ int lz0_decompress_to(const unsigned char *in, int in_size,
     int64_t r = lz0_decompress_ex(in, (size_t)in_size, out, (size_t)out_max);
     return (r < 0 || r > INT_MAX) ? -1 : (int)r;
 }
+
+int lz0_container_uncompressed_size(const unsigned char *in, size_t in_sz,
+                                    uint32_t *out_sz) {
+    if (!in || in_sz < LZ0_CONTAINER_HDR_SIZE)
+        return -1;
+    if (in[0] != 'L' || in[1] != 'Z' || in[2] != '0' || in[3] != '1')
+        return -1;
+    uint32_t sz = (uint32_t)in[4] | ((uint32_t)in[5] << 8) |
+                  ((uint32_t)in[6] << 16) | ((uint32_t)in[7] << 24);
+    if (sz == 0 && in_sz != LZ0_CONTAINER_HDR_SIZE)
+        return -1;
+    if (out_sz)
+        *out_sz = sz;
+    return 0;
+}
+
+int64_t lz0_decompress_container(const unsigned char *in, size_t in_sz,
+                                 unsigned char *out, size_t out_max) {
+    uint32_t expected = 0;
+    if (lz0_container_uncompressed_size(in, in_sz, &expected) != 0)
+        return -1;
+    if (expected == 0)
+        return 0;
+    if (!out || out_max < (size_t)expected || out_max > (size_t)INT64_MAX)
+        return -1;
+    int64_t r = lz0_decompress_ex(in + LZ0_CONTAINER_HDR_SIZE,
+                                  in_sz - LZ0_CONTAINER_HDR_SIZE,
+                                  out, out_max);
+    return (r == (int64_t)expected) ? r : -1;
+}

@@ -141,10 +141,24 @@ static int run_one(const char *name) {
     unsigned char *cont = read_all(path, &csz);
     int bad = 0;
     if (!strcmp(name, "empty")) {
+        uint32_t hdr_sz = 99;
         if (!in || !raw || !cont || n != 0 || rsz != 0 || csz != 8)
             bad = 1;
         else if (memcmp(cont, "LZ01", 4) || cont[4] || cont[5] || cont[6] || cont[7])
             bad = 1;
+        else if (lz0_container_uncompressed_size(cont, csz, &hdr_sz) != 0 || hdr_sz != 0 ||
+                 lz0_decompress_container(cont, csz, NULL, 0) != 0)
+            bad = 1;
+        else {
+            unsigned char *cempty = NULL;
+            size_t cesz = 0;
+            lz0_config cfg;
+            lz0_config_level(&cfg, 6);
+            if (lz0_compress_container(NULL, 0, &cempty, &cesz, &cfg, NULL) != 0 ||
+                cesz != 8 || memcmp(cempty, cont, 8) != 0)
+                bad = 1;
+            free(cempty);
+        }
         printf("%-16s n=0 raw=0 cont=8 %s\n", name, bad ? "FAIL" : "ok");
         free(in);
         free(raw);
@@ -155,13 +169,26 @@ static int run_one(const char *name) {
         bad = 1;
     else {
         bad |= check_raw(name, in, n, raw, rsz);
-        if (csz != 8 + rsz || memcmp(cont, "LZ01", 4))
+        uint32_t hdr_sz = 0;
+        if (csz != 8 + rsz || lz0_container_uncompressed_size(cont, csz, &hdr_sz) != 0 ||
+            hdr_sz != (uint32_t)n || memcmp(cont + 8, raw, rsz) != 0) {
             bad = 1;
-        else {
-            uint32_t sz = (uint32_t)cont[4] | ((uint32_t)cont[5] << 8) |
-                          ((uint32_t)cont[6] << 16) | ((uint32_t)cont[7] << 24);
-            if (sz != (uint32_t)n || memcmp(cont + 8, raw, rsz))
+        } else {
+            unsigned char *dec = (unsigned char *)malloc(n);
+            unsigned char *comp = NULL;
+            size_t comp_sz = 0;
+            lz0_config cfg;
+            lz0_config_level(&cfg, 6);
+            if (!dec || lz0_decompress_container(cont, csz, dec, n) != (int64_t)n ||
+                memcmp(dec, in, n) != 0 ||
+                lz0_compress_container(in, n, &comp, &comp_sz, &cfg, NULL) != 0 ||
+                lz0_container_uncompressed_size(comp, comp_sz, &hdr_sz) != 0 ||
+                hdr_sz != (uint32_t)n ||
+                lz0_decompress_container(comp, comp_sz, dec, n) != (int64_t)n ||
+                memcmp(dec, in, n) != 0)
                 bad = 1;
+            free(comp);
+            free(dec);
         }
     }
     if (bad && in && raw)

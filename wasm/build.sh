@@ -28,7 +28,7 @@ WFLAGS="--target=wasm32 -nostdlib $OPT -std=c11 -D_POSIX_C_SOURCE=200809L -isyst
 # compile as C99 so scalar C tier builds cleanly on 32-bit wasm32 without touching lz0/.
 "$CC" --target=wasm32 -nostdlib "$OPT" -std=c99 -isystem wasm/sysinc -Ilz0 -Wall -Wextra -Wno-unused-parameter -c lz0/lz0_simd.c -o "$OBJ_DIR/lz0_simd.o"
 
-for f in lz0_cost lz0_find lz0_parse lz0_emit lz0_decompress lz0_compress lz0_ultra lz0dec_min; do
+for f in lz0_cost lz0_sa lz0_bt lz0_find lz0_parse lz0_emit lz0_decompress lz0_compress lz0_ultra lz0dec_min; do
   "$CC" $WFLAGS -c "lz0/$f.c" -o "$OBJ_DIR/$f.o"
 done
 
