@@ -1,0 +1,11 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: lz0
+Description: LZ0 lossless compressor and zero-allocation decoder library
+Version: @VERSION@
+URL: https://github.com/seb3773/lz0
+Libs: -L${libdir} -llz0
+Cflags: -I${includedir}
+

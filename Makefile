@@ -518,7 +518,7 @@ test_windows: windows
 
 clean:
 	rm -f bench/lz0_* bench/dump_rep bench/debug_a3 bench/count_bench bench/scatter_bench
-	rm -f bin/lz0* tests/test_vectors tests/test_boundary tests/test_malformed tests/test_fuzz tests/test_guard tests/test_simd tests/test_sa_probe tests/test_threadsafe tests/test_window tests/test_limits tests/test_ultra16 tests/test_guard_rust tests/test_rv32_elf tests/*_arm64 tests/*_riscv64 tests/*.exe
+	rm -f bin/lz0* tests/test_vectors tests/test_boundary tests/test_malformed tests/test_fuzz tests/fuzz_libfuzzer tests/test_guard tests/test_simd tests/test_sa_probe tests/test_threadsafe tests/test_window tests/test_limits tests/test_ultra16 tests/test_guard_rust tests/test_rv32_elf tests/*_arm64 tests/*_riscv64 tests/*.exe
 	rm -rf dist build
 
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
@@ -563,3 +563,43 @@ test_wasm: wasm/lz0.wasm
 
 bench_wasm: bin/lz0 wasm/lz0.wasm
 	$(NODE) wasm/bench_wasm.mjs
+
+PREFIX ?= /usr/local
+BINDIR ?= $(PREFIX)/bin
+LIBDIR ?= $(PREFIX)/lib
+INCLUDEDIR ?= $(PREFIX)/include
+PKGCONFIGDIR ?= $(LIBDIR)/pkgconfig
+AR ?= ar
+
+build/liblz0.a: $(LZ0_SRC)
+	mkdir -p build/obj
+	for s in $(LZ0_SRC); do \
+		$(CC) $(CFLAGS) -c "$$s" -o "build/obj/$$(basename $$s).o" || exit 1; \
+	done
+	rm -f $@
+	$(AR) rcs $@ build/obj/*.o
+
+build/liblz0dec.a: $(LZ0DEC_SRC)
+	mkdir -p build/obj_dec
+	for s in $(LZ0DEC_SRC); do \
+		$(CC) $(CFLAGS) -c "$$s" -o "build/obj_dec/$$(basename $$s).o" || exit 1; \
+	done
+	rm -f $@
+	$(AR) rcs $@ build/obj_dec/*.o
+
+build/lz0.pc: lz0.pc.in
+	mkdir -p build
+	sed -e 's|@PREFIX@|$(PREFIX)|g' \
+	    -e 's|@LIBDIR@|$(LIBDIR)|g' \
+	    -e 's|@INCLUDEDIR@|$(INCLUDEDIR)|g' \
+	    -e 's|@VERSION@|$(VERSION)|g' lz0.pc.in > $@
+
+.PHONY: lib install
+lib: build/liblz0.a build/liblz0dec.a build/lz0.pc
+
+install: bin/lz0 bin/lz0dec lib
+	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(LIBDIR)" "$(DESTDIR)$(INCLUDEDIR)" "$(DESTDIR)$(PKGCONFIGDIR)"
+	install -m 755 bin/lz0 bin/lz0dec "$(DESTDIR)$(BINDIR)/"
+	install -m 644 build/liblz0.a build/liblz0dec.a "$(DESTDIR)$(LIBDIR)/"
+	install -m 644 lz0/lz0.h lz0/lz0dec.h lz0/lz0dec_min.h "$(DESTDIR)$(INCLUDEDIR)/"
+	install -m 644 build/lz0.pc "$(DESTDIR)$(PKGCONFIGDIR)/"

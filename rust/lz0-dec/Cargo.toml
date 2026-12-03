@@ -5,7 +5,11 @@ edition = "2021"
 rust-version = "1.81"
 license = "MIT"
 repository = "https://github.com/seb3773/lz0"
+documentation = "https://docs.rs/lz0-dec"
+readme = "README.md"
 description = "Zero-allocation #![no_std] decompressor for the LZ0 v0.1 format"
+keywords = ["compression", "lz0", "no-std", "decoder", "embedded"]
+categories = ["compression", "no-std", "embedded"]
 
 [features]
 default = []

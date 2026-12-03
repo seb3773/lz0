@@ -1,0 +1,51 @@
+{
+  "name": "@seb3773/lz0",
+  "version": "0.8.0",
+  "description": "LZ0 v0.1 lossless compression: freestanding WASM32 encoder/decoder + zero-dependency pure-JS decoder",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seb3773/lz0.git"
+  },
+  "homepage": "https://seb3773.github.io/lz0/",
+  "keywords": [
+    "lz0",
+    "compression",
+    "decompression",
+    "wasm",
+    "lz77",
+    "zero-dependency"
+  ],
+  "exports": {
+    ".": {
+      "types": "./js/lz0dec.d.ts",
+      "import": "./js/lz0dec.mjs"
+    },
+    "./dec": {
+      "types": "./js/lz0dec.d.ts",
+      "import": "./js/lz0dec.mjs"
+    },
+    "./wasm": {
+      "types": "./wasm/lz0.d.ts",
+      "import": "./wasm/lz0.mjs"
+    }
+  },
+  "files": [
+    "js/lz0dec.mjs",
+    "js/lz0dec.d.ts",
+    "wasm/lz0.mjs",
+    "wasm/lz0.d.ts",
+    "wasm/lz0.wasm",
+    "wasm/lz0.worker.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test js/test_lz0.mjs wasm/test_wasm.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
+
