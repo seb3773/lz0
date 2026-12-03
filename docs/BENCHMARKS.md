@@ -17,19 +17,19 @@ Multi-compressor evaluation across diverse real-world formats: machine code (ELF
 | File | Type / Description | Raw Size | LZ0 Normal (`-6`) | LZ0 Ultra (`-9`) | UPKR | LZ4 (default) | LZ4HC (`-9`) | ZX0 | Decomp. Throughput `lz0dec_fast` vs LZ4 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `fields.c` | C source code | 11 150 B | 3 370 B (**30.22%**) | **3 341 B (29.96%)** | 2 928 B (26.26%) [-9] | 5 215 B (46.77%) | 4 228 B (37.92%) | 3 214 B (28.83%) | **1 028 MB/s** vs 2 572 MB/s |
-| `sum` | SPARC ELF binary | 38 240 B | 12 052 B (**31.52%**) | **11 814 B (30.89%)** | 9 927 B (25.96%) [-6] | 18 812 B (49.19%) | 16 333 B (42.71%) | 11 415 B (29.85%) | **783 MB/s** vs 2 832 MB/s |
-| `lz0_win64.exe` | Windows PE64 binary | 146 944 B | 74 581 B (**50.75%**) | **73 048 B (49.71%)** | 67 560 B (45.98%) [-6] | 101 596 B (69.14%) | 87 689 B (59.68%) | *(too slow)* | **402 MB/s** vs 3 457 MB/s |
+| `sum` | SPARC ELF binary | 38 240 B | 12 052 B (**31.52%**) | **11 826 B (30.93%)** | 9 927 B (25.96%) [-6] | 18 812 B (49.19%) | 16 333 B (42.71%) | 11 415 B (29.85%) | **783 MB/s** vs 2 832 MB/s |
+| `lz0_win64.exe` | Windows PE64 binary | 146 944 B | 74 581 B (**50.75%**) | **73 105 B (49.75%)** | 67 560 B (45.98%) [-6] | 101 596 B (69.14%) | 87 689 B (59.68%) | *(too slow)* | **402 MB/s** vs 3 457 MB/s |
 | `star.png` | PNG Image (Deflate) | 355 666 B | **355 671 B (100.00%)** | **355 671 B (100.00%)** | 364 646 B (102.52%) [-2] | 356 988 B (100.37%) | 356 960 B (100.36%) | *(too slow)* | **24 755 MB/s** vs 28 455 MB/s |
 | `avatar.jpg` | JPEG Image | 25 380 B | 25 328 B (**99.80%**) | **25 288 B (99.64%)** | 25 749 B (101.45%) [-6] | 25 379 B (100.00%) | 25 326 B (99.79%) | *(too slow)* | **8 845 MB/s** vs 31 433 MB/s |
-| `break.mp3` | Audio MP3 CBR | 38 080 B | 11 279 B (**29.62%**) | **11 244 B (29.53%)** | 11 287 B (29.64%) [-6] | 11 552 B (30.34%) | 11 473 B (30.13%) | *(too slow)* | **9 956 MB/s** vs 16 858 MB/s |
-| `texture_rgb24.raw` | Raw RGB 24-bit texture | 196 608 B | 154 426 B (**78.55%**) | **131 157 B (66.71%)** | 86 531 B (44.01%) [-6] | 197 380 B (100.39%) | 197 170 B (100.29%) | *(too slow)* | **447 MB/s** vs 34 105 MB/s |
-| `texture_rgba32.raw`| Raw RGBA 32-bit texture | 262 144 B | 144 277 B (**55.04%**) | **134 202 B (51.19%)** | *(excluded >256K)* | 263 173 B (100.39%) | 262 907 B (100.29%) | *(too slow)* | **495 MB/s** vs 30 308 MB/s |
-| `audio_pcm16.raw` | Stereo PCM16 audio | 192 000 B | 139 009 B (**72.40%**) | **136 152 B (70.91%)** | 117 053 B (60.97%) [-6] | 163 730 B (85.28%) | 157 424 B (81.99%) | *(too slow)* | **475 MB/s** vs 7 810 MB/s |
-| `alice29.txt` | English literature text | 152 089 B | 58 743 B (**38.62%**) | **58 393 B (38.39%)** | 50 488 B (33.20%) [-6] | 88 699 B (58.32%) | 63 673 B (41.87%) | *(too slow)* | **601 MB/s** vs 2 636 MB/s |
-| `plrabn12.txt` | Classical poetry | 481 861 B | 208 239 B (**43.22%**) | **206 978 B (42.95%)** | 175 776 B (36.48%) [-2] | 325 589 B (67.57%) | 227 457 B (47.20%) | *(too slow)* | **594 MB/s** vs 2 661 MB/s |
-| `kennedy.xls` | Excel spreadsheet | 1 029 744 B | 204 578 B (**19.87%**) | **196 161 B (19.05%)** | 64 830 B (6.30%) [-2] | 374 704 B (36.39%) | 324 190 B (31.48%) | *(too slow)* | **1 316 MB/s** vs 3 216 MB/s |
-| `dickens_1m.txt`| Text corpus (1 MiB) | 1 048 576 B | 398 395 B (**37.99%**) | **394 101 B (37.58%)** | 331 404 B (31.61%) [-2] | 642 924 B (61.31%) | 445 113 B (42.45%) | *(too slow)* | **588 MB/s** vs 2 475 MB/s |
-| `bash_x86_64.bin`| ELF x86_64 binary | 1 298 416 B | 610 694 B (**47.03%**) | **597 777 B (46.04%)** | 553 594 B (42.64%) [-2] | 871 664 B (67.13%) | 714 612 B (55.04%) | *(too slow)* | **453 MB/s** vs 2 556 MB/s |
+| `break.mp3` | Audio MP3 CBR | 38 080 B | 11 279 B (**29.62%**) | **11 246 B (29.53%)** | 11 287 B (29.64%) [-6] | 11 552 B (30.34%) | 11 473 B (30.13%) | *(too slow)* | **9 956 MB/s** vs 16 858 MB/s |
+| `texture_rgb24.raw` | Raw RGB 24-bit texture | 196 608 B | 154 426 B (**78.55%**) | **131 160 B (66.71%)** | 86 531 B (44.01%) [-6] | 197 380 B (100.39%) | 197 170 B (100.29%) | *(too slow)* | **447 MB/s** vs 34 105 MB/s |
+| `texture_rgba32.raw`| Raw RGBA 32-bit texture | 262 144 B | 144 277 B (**55.04%**) | **134 203 B (51.19%)** | *(excluded >256K)* | 263 173 B (100.39%) | 262 907 B (100.29%) | *(too slow)* | **495 MB/s** vs 30 308 MB/s |
+| `audio_pcm16.raw` | Stereo PCM16 audio | 192 000 B | 139 009 B (**72.40%**) | **136 222 B (70.95%)** | 117 053 B (60.97%) [-6] | 163 730 B (85.28%) | 157 424 B (81.99%) | *(too slow)* | **475 MB/s** vs 7 810 MB/s |
+| `alice29.txt` | English literature text | 152 089 B | 58 743 B (**38.62%**) | **58 392 B (38.39%)** | 50 488 B (33.20%) [-6] | 88 699 B (58.32%) | 63 673 B (41.87%) | *(too slow)* | **601 MB/s** vs 2 636 MB/s |
+| `plrabn12.txt` | Classical poetry | 481 861 B | 208 239 B (**43.22%**) | **206 953 B (42.95%)** | 175 776 B (36.48%) [-2] | 325 589 B (67.57%) | 227 457 B (47.20%) | *(too slow)* | **594 MB/s** vs 2 661 MB/s |
+| `kennedy.xls` | Excel spreadsheet | 1 029 744 B | 204 578 B (**19.87%**) | **196 221 B (19.06%)** | 64 830 B (6.30%) [-2] | 374 704 B (36.39%) | 324 190 B (31.48%) | *(too slow)* | **1 316 MB/s** vs 3 216 MB/s |
+| `dickens_1m.txt`| Text corpus (1 MiB) | 1 048 576 B | 398 395 B (**37.99%**) | **393 745 B (37.55%)** | 331 404 B (31.61%) [-2] | 642 924 B (61.31%) | 445 113 B (42.45%) | *(too slow)* | **588 MB/s** vs 2 475 MB/s |
+| `bash_x86_64.bin`| ELF x86_64 binary | 1 298 416 B | 610 694 B (**47.03%**) | **598 162 B (46.07%)** | 553 594 B (42.64%) [-2] | 871 664 B (67.13%) | 714 612 B (55.04%) | *(too slow)* | **453 MB/s** vs 2 556 MB/s |
 
 ---
 
@@ -43,14 +43,14 @@ Under **Approach A**, the compressed data remains **one continuous LZ0 stream**,
 
 | Target / Contents | Raw Size | LZ0 Normal (`-6`) | LZ0 Ultra (`-9`) | UPKR | LZ4 (default) | LZ4HC (`-9`) | Decomp. Throughput `lz0dec_fast` vs UPKR |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **`blob_png_256k`**<br>(4 PNGs) | 262 144 B | 247 352 B (94.36%) | **246 368 B (93.98%)** | 247 888 B (94.56%) [-6] | 252 446 B (96.30%) | 248 420 B (94.76%) | **1 644 MB/s** vs 17.5 MB/s (**94×**) |
-| **`blob_mix_256k`**<br>(5 files: ELF, PE, XLS, PNG, txt) | 262 144 B | 127 817 B (48.76%) | 125 599 B (47.91%) | **110 904 B (42.31%)** [-6] | 168 178 B (64.15%) | 149 335 B (56.97%) | **677 MB/s** vs 37.1 MB/s (**18×**) |
-| **`blob_png_512k`**<br>(8 PNGs) | 524 288 B | 504 219 B (96.17%) | **502 566 B (95.86%)** | 508 723 B (97.03%) [-2] | 511 352 B (97.53%) | 505 646 B (96.44%) | **2 197 MB/s** vs 17.1 MB/s (**128×**) |
-| **`blob_mix_512k`**<br>(7 files: ELF, PE, 2 PNGs, XLS, C, txt) | 524 288 B | 285 824 B (54.52%) | 282 380 B (53.86%) | **260 451 B (49.68%)** [-2] | 352 088 B (67.16%) | 318 022 B (60.66%) | **767 MB/s** vs 32.6 MB/s (**24×**) |
-| **`blob_png_2m`**<br>(8 distinct PNGs > 200 KiB) | 2 097 152 B | 2 057 286 B (98.10%) | **2 052 436 B (97.87%)** | 2 089 034 B (99.61%) [-1] | 2 067 355 B (98.58%) | 2 053 832 B (97.93%) | **3 748 MB/s** vs 16.6 MB/s (**226×**) |
-| **`blob_mix_2m`**<br>(9 files: ELF, PE, 3 PNGs, XLS, txt, C, HTML) | 2 097 152 B | 1 196 002 B (57.03%) | 1 182 511 B (56.39%) | **1 125 643 B (53.67%)** [-1] | 1 484 306 B (70.78%) | 1 308 970 B (62.42%) | **712 MB/s** vs 29.3 MB/s (**24×**) |
-| **`blob_png_5m`**<br>(15 distinct PNGs) | 5 242 880 B | **4 362 309 B (83.20%)** | **4 352 685 B (83.02%)** | *(excluded >20 min)* | 5 210 986 B (99.39%) | 5 183 917 B (98.88%) | **4 955 MB/s** vs - |
-| **`blob_mix_5m`**<br>(15 distinct real-world files) | 5 242 880 B | 2 187 269 B (41.72%) | **2 155 625 B (41.12%)** | *(excluded >30 min)* | 3 093 616 B (59.01%) | 2 554 646 B (48.73%) | **737 MB/s** vs - |
+| **`blob_png_256k`**<br>(4 PNGs) | 262 144 B | 247 352 B (94.36%) | **246 387 B (93.99%)** | 247 888 B (94.56%) [-6] | 252 446 B (96.30%) | 248 420 B (94.76%) | **1 644 MB/s** vs 17.5 MB/s (**94×**) |
+| **`blob_mix_256k`**<br>(5 files: ELF, PE, XLS, PNG, txt) | 262 144 B | 127 817 B (48.76%) | 125 676 B (47.94%) | **110 904 B (42.31%)** [-6] | 168 178 B (64.15%) | 149 335 B (56.97%) | **677 MB/s** vs 37.1 MB/s (**18×**) |
+| **`blob_png_512k`**<br>(8 PNGs) | 524 288 B | 504 219 B (96.17%) | **502 592 B (95.86%)** | 508 723 B (97.03%) [-2] | 511 352 B (97.53%) | 505 646 B (96.44%) | **2 197 MB/s** vs 17.1 MB/s (**128×**) |
+| **`blob_mix_512k`**<br>(7 files: ELF, PE, 2 PNGs, XLS, C, txt) | 524 288 B | 285 824 B (54.52%) | 282 497 B (53.88%) | **260 451 B (49.68%)** [-2] | 352 088 B (67.16%) | 318 022 B (60.66%) | **767 MB/s** vs 32.6 MB/s (**24×**) |
+| **`blob_png_2m`**<br>(8 distinct PNGs > 200 KiB) | 2 097 152 B | 2 057 286 B (98.10%) | **2 052 427 B (97.87%)** | 2 089 034 B (99.61%) [-1] | 2 067 355 B (98.58%) | 2 053 832 B (97.93%) | **3 748 MB/s** vs 16.6 MB/s (**226×**) |
+| **`blob_mix_2m`**<br>(9 files: ELF, PE, 3 PNGs, XLS, txt, C, HTML) | 2 097 152 B | 1 196 002 B (57.03%) | 1 182 852 B (56.40%) | **1 125 643 B (53.67%)** [-1] | 1 484 306 B (70.78%) | 1 308 970 B (62.42%) | **712 MB/s** vs 29.3 MB/s (**24×**) |
+| **`blob_png_5m`**<br>(15 distinct PNGs) | 5 242 880 B | **4 362 309 B (83.20%)** | **4 352 761 B (83.02%)** | *(excluded >20 min)* | 5 210 986 B (99.39%) | 5 183 917 B (98.88%) | **4 955 MB/s** vs - |
+| **`blob_mix_5m`**<br>(15 distinct real-world files) | 5 242 880 B | 2 187 269 B (41.72%) | **2 155 505 B (41.11%)** | *(excluded >30 min)* | 3 093 616 B (59.01%) | 2 554 646 B (48.73%) | **737 MB/s** vs - |
 
 ---
 
@@ -64,38 +64,38 @@ While standard LZ4 prioritizes extreme single-pass encoding throughput, **LZ4HC*
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `fields.c` | 11,150 B | 5,215 B (46.77%) | 4,228 B (37.92%) | 3,370 B (30.22%) | **3,341 B (29.96%)** | **-887 B (-21.0%)** | 1,028 MB/s vs 2,572 MB/s |
 | `grammar.lsp` | 3,721 B | 1,912 B (51.38%) | 1,724 B (46.33%) | 1,405 B (37.76%) | **1,384 B (37.19%)** | **-340 B (-19.7%)** | 850 MB/s vs 2,408 MB/s |
-| `xargs.1` | 4,227 B | 2,658 B (62.88%) | 2,410 B (57.01%) | 1,971 B (46.63%) | **1,948 B (46.08%)** | **-462 B (-19.2%)** | 689 MB/s vs 2,520 MB/s |
-| `cp.html` | 24,603 B | 11,905 B (48.39%) | 10,338 B (42.02%) | 9,149 B (37.19%) | **9,002 B (36.59%)** | **-1,336 B (-12.9%)** | 768 MB/s vs 3,902 MB/s |
-| `sum` | 38,240 B | 18,812 B (49.19%) | 16,333 B (42.71%) | 12,052 B (31.52%) | **11,814 B (30.89%)** | **-4,519 B (-27.7%)** | 783 MB/s vs 2,832 MB/s |
-| `alice29.txt` | 152,089 B | 88,699 B (58.32%) | 63,673 B (41.87%) | 58,743 B (38.62%) | **58,393 B (38.39%)** | **-5,280 B (-8.3%)** | 601 MB/s vs 2,636 MB/s |
-| `asyoulik.txt` | 125,179 B | 79,653 B (63.63%) | 58,908 B (47.06%) | 53,598 B (42.82%) | **53,317 B (42.59%)** | **-5,591 B (-9.5%)** | 558 MB/s vs 2,581 MB/s |
-| `plrabn12.txt` | 481,861 B | 325,589 B (67.57%) | 227,457 B (47.20%) | 208,239 B (43.22%) | **206,978 B (42.95%)** | **-20,479 B (-9.0%)** | 594 MB/s vs 2,661 MB/s |
-| `lcet10.txt` | 426,754 B | 233,213 B (54.65%) | 165,788 B (38.85%) | 148,391 B (34.77%) | **147,203 B (34.49%)** | **-18,585 B (-11.2%)** | 643 MB/s vs 2,667 MB/s |
-| `kennedy.xls` | 1,029,744 B | 374,704 B (36.39%) | 324,190 B (31.48%) | 204,578 B (19.87%) | **196,161 B (19.05%)** | **-128,029 B (-39.5%)** | 1,316 MB/s vs 3,216 MB/s |
-| `dickens_1m.txt` | 1,048,576 B | 642,924 B (61.31%) | 445,113 B (42.45%) | 398,395 B (37.99%) | **394,101 B (37.58%)** | **-51,012 B (-11.5%)** | 588 MB/s vs 2,475 MB/s |
-| `lz0_win64.exe` | 146,944 B | 101,596 B (69.14%) | 87,689 B (59.68%) | 74,581 B (50.75%) | **73,048 B (49.71%)** | **-14,641 B (-16.7%)** | 402 MB/s vs 3,457 MB/s |
-| `bash_x86_64.bin` | 1,298,416 B | 871,664 B (67.13%) | 714,612 B (55.04%) | 610,694 B (47.03%) | **597,777 B (46.04%)** | **-116,835 B (-16.3%)** | 453 MB/s vs 2,556 MB/s |
-| `texture_rgb24.raw` | 196,608 B | 197,380 B (100.39%) | 197,170 B (100.29%) | 154,426 B (78.55%) | **131,157 B (66.71%)** | **-66,013 B (-33.5%)** | 447 MB/s vs 34,105 MB/s |
-| `texture_rgba32.raw` | 262,144 B | 263,173 B (100.39%) | 262,907 B (100.29%) | 144,277 B (55.04%) | **134,202 B (51.19%)** | **-128,705 B (-49.0%)** | 495 MB/s vs 30,308 MB/s |
-| `audio_pcm16.raw` | 192,000 B | 163,730 B (85.28%) | 157,424 B (81.99%) | 139,009 B (72.40%) | **136,152 B (70.91%)** | **-21,272 B (-13.5%)** | 475 MB/s vs 7,810 MB/s |
+| `xargs.1` | 4,227 B | 2,658 B (62.88%) | 2,410 B (57.01%) | 1,971 B (46.63%) | **1,949 B (46.11%)** | **-461 B (-19.1%)** | 689 MB/s vs 2,520 MB/s |
+| `cp.html` | 24,603 B | 11,905 B (48.39%) | 10,338 B (42.02%) | 9,149 B (37.19%) | **9,006 B (36.61%)** | **-1,332 B (-12.9%)** | 768 MB/s vs 3,902 MB/s |
+| `sum` | 38,240 B | 18,812 B (49.19%) | 16,333 B (42.71%) | 12,052 B (31.52%) | **11,826 B (30.93%)** | **-4,507 B (-27.6%)** | 783 MB/s vs 2,832 MB/s |
+| `alice29.txt` | 152,089 B | 88,699 B (58.32%) | 63,673 B (41.87%) | 58,743 B (38.62%) | **58,392 B (38.39%)** | **-5,281 B (-8.3%)** | 601 MB/s vs 2,636 MB/s |
+| `asyoulik.txt` | 125,179 B | 79,653 B (63.63%) | 58,908 B (47.06%) | 53,598 B (42.82%) | **53,316 B (42.59%)** | **-5,592 B (-9.5%)** | 558 MB/s vs 2,581 MB/s |
+| `plrabn12.txt` | 481,861 B | 325,589 B (67.57%) | 227,457 B (47.20%) | 208,239 B (43.22%) | **206,953 B (42.95%)** | **-20,504 B (-9.0%)** | 594 MB/s vs 2,661 MB/s |
+| `lcet10.txt` | 426,754 B | 233,213 B (54.65%) | 165,788 B (38.85%) | 148,391 B (34.77%) | **147,165 B (34.48%)** | **-18,623 B (-11.2%)** | 643 MB/s vs 2,667 MB/s |
+| `kennedy.xls` | 1,029,744 B | 374,704 B (36.39%) | 324,190 B (31.48%) | 204,578 B (19.87%) | **196,221 B (19.06%)** | **-127,969 B (-39.5%)** | 1,316 MB/s vs 3,216 MB/s |
+| `dickens_1m.txt` | 1,048,576 B | 642,924 B (61.31%) | 445,113 B (42.45%) | 398,395 B (37.99%) | **393,745 B (37.55%)** | **-51,368 B (-11.5%)** | 588 MB/s vs 2,475 MB/s |
+| `lz0_win64.exe` | 146,944 B | 101,596 B (69.14%) | 87,689 B (59.68%) | 74,581 B (50.75%) | **73,105 B (49.75%)** | **-14,584 B (-16.6%)** | 402 MB/s vs 3,457 MB/s |
+| `bash_x86_64.bin` | 1,298,416 B | 871,664 B (67.13%) | 714,612 B (55.04%) | 610,694 B (47.03%) | **598,162 B (46.07%)** | **-116,450 B (-16.3%)** | 453 MB/s vs 2,556 MB/s |
+| `texture_rgb24.raw` | 196,608 B | 197,380 B (100.39%) | 197,170 B (100.29%) | 154,426 B (78.55%) | **131,160 B (66.71%)** | **-66,010 B (-33.5%)** | 447 MB/s vs 34,105 MB/s |
+| `texture_rgba32.raw` | 262,144 B | 263,173 B (100.39%) | 262,907 B (100.29%) | 144,277 B (55.04%) | **134,203 B (51.19%)** | **-128,704 B (-49.0%)** | 495 MB/s vs 30,308 MB/s |
+| `audio_pcm16.raw` | 192,000 B | 163,730 B (85.28%) | 157,424 B (81.99%) | 139,009 B (72.40%) | **136,222 B (70.95%)** | **-21,202 B (-13.5%)** | 475 MB/s vs 7,810 MB/s |
 | `avatar.jpg` | 25,380 B | 25,379 B (100.00%) | 25,326 B (99.79%) | 25,328 B (99.80%) | **25,288 B (99.64%)** | **-38 B (-0.2%)** | 8,845 MB/s vs 31,433 MB/s |
 | `star.png` | 355,666 B | 356,988 B (100.37%) | 356,960 B (100.36%) | **355,671 B (100.00%)** | **355,671 B (100.00%)** | **-1,289 B (-0.4%)** | 24,755 MB/s vs 28,455 MB/s |
-| `break.mp3` | 38,080 B | 11,552 B (30.34%) | 11,473 B (30.13%) | 11,279 B (29.62%) | **11,244 B (29.53%)** | **-229 B (-2.0%)** | 9,956 MB/s vs 16,858 MB/s |
-| **TOTAL** | **5,861,382 B** | **3,776,746 B (64.43%)** | **3,133,723 B (53.46%)** | **2,615,156 B (44.62%)** | **2,548,181 B (43.47%)** | **-585,542 B (-18.7%)** | — |
+| `break.mp3` | 38,080 B | 11,552 B (30.34%) | 11,473 B (30.13%) | 11,279 B (29.62%) | **11,246 B (29.53%)** | **-227 B (-2.0%)** | 9,956 MB/s vs 16,858 MB/s |
+| **TOTAL** | **5,861,382 B** | **3,776,746 B (64.43%)** | **3,133,723 B (53.46%)** | **2,615,156 B (44.62%)** | **2,548,355 B (43.48%)** | **-585,368 B (-18.7%)** | — |
 
 ### Concatenated Blobs & Packages Summary
 
 | Target | Raw Size | LZ4 default | LZ4HC (`-9`) | LZ0 Normal (`-6`) | LZ0 Ultra (`-9`) | Net Gain LZ0 Ultra vs LZ4HC (`-9`) | Decomp: LZ0 FAST vs LZ4 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `blob_mix_256k.bin` | 262,144 B | 168,178 B (64.15%) | 149,335 B (56.97%) | 127,817 B (48.76%) | **125,599 B (47.91%)** | **-23,736 B (-15.9%)** | 677 MB/s vs 2,843 MB/s |
-| `blob_png_256k.bin` | 262,144 B | 252,446 B (96.30%) | 248,420 B (94.76%) | 247,352 B (94.36%) | **246,368 B (93.98%)** | **-2,052 B (-0.8%)** | 1,644 MB/s vs 14,749 MB/s |
-| `blob_mix_512k.bin` | 524,288 B | 352,088 B (67.16%) | 318,022 B (60.66%) | 285,824 B (54.52%) | **282,380 B (53.86%)** | **-35,642 B (-11.2%)** | 767 MB/s vs 3,972 MB/s |
-| `blob_png_512k.bin` | 524,288 B | 511,352 B (97.53%) | 505,646 B (96.44%) | 504,219 B (96.17%) | **502,566 B (95.86%)** | **-3,080 B (-0.6%)** | 2,197 MB/s vs 16,873 MB/s |
-| `blob_mix_2m.bin` | 2,097,152 B | 1,484,306 B (70.78%) | 1,308,970 B (62.42%) | 1,196,002 B (57.03%) | **1,182,511 B (56.39%)** | **-126,459 B (-9.7%)** | 712 MB/s vs 2,698 MB/s |
-| `blob_png_2m.bin` | 2,097,152 B | 2,067,355 B (98.58%) | 2,053,832 B (97.93%) | 2,057,286 B (98.10%) | **2,052,436 B (97.87%)** | **-1,396 B (-0.1%)** | 3,748 MB/s vs 6,761 MB/s |
-| `blob_mix_5m.bin` | 5,242,880 B | 3,093,616 B (59.01%) | 2,554,646 B (48.73%) | 2,187,269 B (41.72%) | **2,155,625 B (41.12%)** | **-399,021 B (-15.6%)** | 737 MB/s vs 2,426 MB/s |
-| `blob_png_5m.bin` | 5,242,880 B | 5,210,986 B (99.39%) | 5,183,917 B (98.88%) | 4,362,309 B (83.20%) | **4,352,685 B (83.02%)** | **-831,232 B (-16.0%)** | 4,955 MB/s vs 5,653 MB/s |
-| **TOTAL** | **16,252,928 B** | **13,140,327 B (80.85%)** | **12,322,788 B (75.82%)** | **10,968,078 B (67.48%)** | **10,900,170 B (67.07%)** | **-1,422,618 B (-11.5%)** | — |
+| `blob_mix_256k.bin` | 262,144 B | 168,178 B (64.15%) | 149,335 B (56.97%) | 127,817 B (48.76%) | **125,676 B (47.94%)** | **-23,659 B (-15.8%)** | 677 MB/s vs 2,843 MB/s |
+| `blob_png_256k.bin` | 262,144 B | 252,446 B (96.30%) | 248,420 B (94.76%) | 247,352 B (94.36%) | **246,387 B (93.99%)** | **-2,033 B (-0.8%)** | 1,644 MB/s vs 14,749 MB/s |
+| `blob_mix_512k.bin` | 524,288 B | 352,088 B (67.16%) | 318,022 B (60.66%) | 285,824 B (54.52%) | **282,497 B (53.88%)** | **-35,525 B (-11.2%)** | 767 MB/s vs 3,972 MB/s |
+| `blob_png_512k.bin` | 524,288 B | 511,352 B (97.53%) | 505,646 B (96.44%) | 504,219 B (96.17%) | **502,592 B (95.86%)** | **-3,054 B (-0.6%)** | 2,197 MB/s vs 16,873 MB/s |
+| `blob_mix_2m.bin` | 2,097,152 B | 1,484,306 B (70.78%) | 1,308,970 B (62.42%) | 1,196,002 B (57.03%) | **1,182,852 B (56.40%)** | **-126,118 B (-9.6%)** | 712 MB/s vs 2,698 MB/s |
+| `blob_png_2m.bin` | 2,097,152 B | 2,067,355 B (98.58%) | 2,053,832 B (97.93%) | 2,057,286 B (98.10%) | **2,052,427 B (97.87%)** | **-1,405 B (-0.1%)** | 3,748 MB/s vs 6,761 MB/s |
+| `blob_mix_5m.bin` | 5,242,880 B | 3,093,616 B (59.01%) | 2,554,646 B (48.73%) | 2,187,269 B (41.72%) | **2,155,505 B (41.11%)** | **-399,141 B (-15.6%)** | 737 MB/s vs 2,426 MB/s |
+| `blob_png_5m.bin` | 5,242,880 B | 5,210,986 B (99.39%) | 5,183,917 B (98.88%) | 4,362,309 B (83.20%) | **4,352,761 B (83.02%)** | **-831,156 B (-16.0%)** | 4,955 MB/s vs 5,653 MB/s |
+| **TOTAL** | **16,252,928 B** | **13,140,327 B (80.85%)** | **12,322,788 B (75.82%)** | **10,968,078 B (67.48%)** | **10,900,697 B (67.07%)** | **-1,422,091 B (-11.5%)** | — |
 
 ### Technical Analysis: Why LZ4HC Cannot Reach LZ0 Density
 
@@ -184,16 +184,19 @@ make bench_dec_riscv64  # RISC-V 64 throughput micro-benchmarks (QEMU)
 
 ## 5. Encoder Preset Scaling (`-1`..`-9`) & Peak Heap Memory
 
-Measured with `./bench/lz0_enc_bench 3 1,2,3,6,8,9` (best-of-3 across all 19 individual corpus files, **5,861,382 B** total) and `./bench/lz0_mem_peak 1,2,3,6,8,9`:
+Measured with `./bench/lz0_enc_bench 3 1,2,3,4,5,6,7,8,9` (best-of-3 across the 19 canonical individual corpus files, **5,861,382 B** total) and `./bench/lz0_mem_peak 1..9`:
 
 | Level | Corpus Total (19 files) | Global Ratio | Total Encode Time (19 files) | `alice29.txt` Peak Heap | `bash_x86_64.bin` Peak Heap | `star.png` Peak Heap |
 |---|---:|---:|---:|---:|---:|---:|
-| **`-1` (Streaming Greedy)** | 3,133,816 B | 53.47% | **77.7 ms** | **412.0 KiB** (`2.77 B/B`) | **1,524.1 KiB** (`1.20 B/B`) | 350.4 KiB (`1.01 B/B`) |
-| **`-2` (SDP K=2, no SA)** | 2,860,843 B | 48.81% | **1,262.9 ms** | 5,181.5 KiB (`34.89 B/B`) | 41,020.4 KiB (`32.35 B/B`) | 350.4 KiB (`1.01 B/B`) |
-| **`-3` (SDP K=2, SA win=4)** | 2,708,644 B | 46.21% | **3,064.5 ms** | 6,285.3 KiB (`42.32 B/B`) | 50,886.6 KiB (`40.13 B/B`) | 350.4 KiB (`1.01 B/B`) |
-| **`-6` (Default SDP K=2 + BT8)** | 2,615,156 B | 44.62% | **3,676.1 ms** | 6,882.8 KiB (`46.34 B/B`) | 64,033.7 KiB (`50.50 B/B`) | 350.4 KiB (`1.01 B/B`) |
-| **`-8` (SDP K=6 + BT10)** | 2,577,815 B | 43.98% | **8,047.6 ms** | 6,072.4 KiB (`40.89 B/B`) | 61,076.3 KiB (`48.17 B/B`) | 350.4 KiB (`1.01 B/B`) |
-| **`-9` (Ultra Tiered-SoA K=48)** | **2,548,181 B** | **43.47%** | 10,206.7 ms | 6,120.4 KiB (`41.21 B/B`) | 61,176.0 KiB (`48.25 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-1` (Streaming Greedy)** | 3,133,816 B | 53.47% | **77.9 ms** | **412.0 KiB** (`2.77 B/B`) | **1,524.1 KiB** (`1.20 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-2` (SDP K=2, no SA)** | 2,860,843 B | 48.81% | **1,261.7 ms** | 5,181.5 KiB (`34.89 B/B`) | 41,020.4 KiB (`32.35 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-3` (SDP K=2, SA win=4)** | 2,708,644 B | 46.21% | **3,112.9 ms** | 6,285.3 KiB (`42.32 B/B`) | 50,886.6 KiB (`40.13 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-4` (SDP K=2, BT6 + hash4, no SA)** | 2,672,421 B | 45.59% | **2,675.5 ms** | 6,852.9 KiB (`46.14 B/B`) | 59,600.4 KiB (`47.00 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-5` (SDP K=2, BT6 + SA2)** | 2,626,046 B | 44.80% | **3,232.3 ms** | 6,887.7 KiB (`46.37 B/B`) | 64,058.3 KiB (`50.52 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-6` (Default SDP K=2 + BT8 + SA4)** | 2,615,156 B | 44.62% | **3,734.6 ms** | 6,882.8 KiB (`46.34 B/B`) | 64,033.7 KiB (`50.50 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-7` (Ultra K=8 + BT8 + SA4)** | 2,580,789 B | 44.03% | **5,406.0 ms** | 6,073.5 KiB (`40.89 B/B`) | 61,096.2 KiB (`48.18 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-8` (Ultra K=12 + BT10 + SA8)** | 2,571,249 B | 43.87% | **7,158.6 ms** | 6,086.4 KiB (`40.98 B/B`) | 61,058.6 KiB (`48.15 B/B`) | 350.4 KiB (`1.01 B/B`) |
+| **`-9` (Ultra K=40 + BT24 + SA12)** | **2,548,355 B** | **43.48%** | **9,488.4 ms** | 6,120.1 KiB (`41.21 B/B`) | 61,178.9 KiB (`48.25 B/B`) | 350.4 KiB (`1.01 B/B`) |
 
 - **Thread-safety (`make threadsafe`)**: all search and coding parameters live in caller-owned `lz0_config`, allowing concurrent multi-threaded encoding across arbitrary levels with deterministic bit-exact output.
 
@@ -263,50 +266,50 @@ The `lz0-dec` crate (`rust/lz0-dec`) targets embedded `#![no_std]` firmware and 
 
 ### LZ0 vs LZ4: Massive Density Gain with Comfortable Throughput
 - Across all structured and binary corpora, **LZ0 reduces compressed size by 14% to 49% compared to LZ4HC** (and up to 49% on textures):
-  - On `kennedy.xls`: LZ0 compresses to **191.6 KiB (19.05%)** vs LZ4 at **365.9 KiB (36.39%)** (nearly halved).
-  - On `sum` (SPARC ELF): LZ0 compresses to **11.5 KiB (30.89%)** vs LZ4 at **18.4 KiB (49.19%)**.
-  - On `blob_mix_2m`: LZ0 compresses to **1.13 MiB (56.39%)** vs LZ4 at **1.42 MiB (70.78%)**.
-  - On `blob_mix_5m`: LZ0 compresses to **2.06 MiB (41.12%)** vs LZ4 at **2.95 MiB (59.01%)**.
+  - On `kennedy.xls`: LZ0 compresses to **191.6 KiB (19.06%)** vs LZ4 at **365.9 KiB (36.39%)** (nearly halved).
+  - On `sum` (SPARC ELF): LZ0 compresses to **11.5 KiB (30.93%)** vs LZ4 at **18.4 KiB (49.19%)**.
+  - On `blob_mix_2m`: LZ0 compresses to **1.13 MiB (56.40%)** vs LZ4 at **1.42 MiB (70.78%)**.
+  - On `blob_mix_5m`: LZ0 compresses to **2.06 MiB (41.11%)** vs LZ4 at **2.95 MiB (59.01%)**.
 - On uncompressed raw textures:
   - On `texture_rgba32.raw`: LZ0 compresses to **131.1 KiB (51.19%)** whereas LZ4 inflates (+100.39%).
   - On `texture_rgb24.raw`: LZ0 compresses to **128.1 KiB (66.71%)** whereas LZ4 inflates (+100.39%).
-  - On `audio_pcm16.raw`: LZ0 compresses to **133.0 KiB (70.91%)** vs LZ4 at **163,730 B (85.28%)**.
+  - On `audio_pcm16.raw`: LZ0 compresses to **133.0 KiB (70.95%)** vs LZ4 at **163,730 B (85.28%)**.
 - In return, `lz0dec_fast` delivers high decompression throughput (**402 to 1,316 MB/s** on text/code and **8.8 to 24.8 GB/s** on media) with a **~2.8–3.3 KiB** assembly decoder (`2,898 B` x86-64, `2,852 B` ARM64, `3,280 B` RV64), zero hash tables, and zero auxiliary heap allocations.
 
 ### LZ0 vs UPKR: Superiority on Pre-Compressed Media and Decompression Asymmetry
 - **On PNG, JPEG, and High-Entropy Data**: UPKR's probabilistic rANS model suffers from structural overhead. LZ0, through byte-aligned literals and 16 KiB per-window incompressible bailout, **systematically outperforms UPKR** on pre-compressed media:
   - On `star.png`: LZ0 emits **355,671 B (100.00%)** in **0.7 ms** vs UPKR (**364,646 B**, inflated at 102.52%).
   - On `avatar.jpg`: LZ0 compresses to **25,288 B (99.64%)**, beating UPKR (**25,749 B**, inflated at 101.45%).
-  - On `break.mp3`: LZ0 compresses to **11,244 B (29.53%)**, beating UPKR (**11,287 B**) and LZ4 (**11,552 B**).
-  - On `blob_png_512k`: LZ0 compresses to **502,566 B** vs UPKR at **508,723 B**.
+  - On `break.mp3`: LZ0 compresses to **11,246 B (29.53%)**, beating UPKR (**11,287 B**) and LZ4 (**11,552 B**).
+  - On `blob_png_512k`: LZ0 compresses to **502,592 B** vs UPKR at **508,723 B**.
 - **Decompression Speed**: `lz0dec_fast` decompresses **18× to 226× faster than UPKR** (which caps out around 16–38 MB/s on blobs).
-- **Encoding Speed**: LZ0 Normal compresses `blob_mix_2m` in **~1.8 s** (`-9` in **~5.2 s**) where UPKR requires minutes.
+- **Encoding Speed**: LZ0 Normal compresses `blob_mix_2m` in **~1.9 s** (`-9` in **~4.4 s**) where UPKR requires minutes.
 
 ### Strict Length-2 Filtering & 16 KiB Per-Window Classification
 - Every 16 KiB block window computes its own byte entropy (`is_high_entropy`), stride periodicity (`bpp` & local table flag `local_tab`), preventing high-entropy media chunks inside heterogeneous blobs from poisoning text/code windows (and vice versa).
 - If all windows are high entropy without compressible local structure, `lz0_compress` bails out immediately into a literal-only stream (`1.01 B/byte` peak heap, `~476–509 MB/s` encode).
 
-### Tiered-SoA Ultra Parser ($K=48$), DAG Backtrack & Multi-Arch SIMD
-- In Ultra mode (`-9`), `lz0_parse_ultra` (`lz0/lz0_ultra.c`) replaces flat per-byte dense tables with a tiered active-row slab pool (`8 / 32 / 48..256` slots, future rows freed as soon as expanded), open-addressed `htab[256]` lookup, `8x16` block-max eviction tracking, and a reference-counted DAG backtrack arena with lazy literal anchors — keeping peak heap within **`6.1–61.2 MiB`** while speeding up the 19-file corpus from `80.5s` (initial dense Ultra) and `24.2s` (exhaustive `K=64, sa_win=96`) down to **`11.4s`** (**2.4× faster than `-8`** on the same corpus). Inputs >= 16 MiB fall back cleanly to generic SDP `K=32`.
-- Level-9 hot loops (`lz0_u_row_prep`, `lz0_sa_scan_side`, row/candidate filters) run on hand-written SIMD across **x86-64 AVX2/SSE2**, **AArch64 NEON**, and **RISC-V 64 RVV 1.0**, verified bit-exact against scalar C (`make enc_tiers`, `make simd`, `make sa_probe`).
-- Match finding combines a depth-16 bounded binary-tree matcher (`bt_depth=16`) feeding `best_len` into `sa_thresh=12` before skewed suffix-array probing (`sa_win=16`, `sa_adapt=8`).
+### Tiered-SoA Ultra Parser ($K=8..40$), DAG Backtrack & Multi-Arch SIMD
+- Levels `-7`, `-8`, and `-9` all run `lz0_parse_ultra` (`lz0/lz0_ultra.c`), replacing dense per-byte tables with a tiered active-row slab pool (`8 / 32 / 40..256` slots, future rows freed as soon as expanded), open-addressed `htab[256]` lookup, `8x16` block-max eviction tracking, and a reference-counted DAG backtrack arena with lazy literal anchors — keeping `-9` peak heap within **`6.1–61.2 MiB`** while compressing the 19 canonical files in **`9.5s`** (down from `80.5s` initial dense Ultra). Inputs >= 16 MiB fall back cleanly to generic SDP `K=32`.
+- Level-9 / Ultra hot loops (`lz0_u_row_prep`, `lz0_sa_scan_side`, row/candidate filters) run on hand-written SIMD across **x86-64 AVX2/SSE2**, **AArch64 NEON**, and **RISC-V 64 RVV 1.0**, verified bit-exact against scalar C (`make enc_tiers`, `make simd`, `make sa_probe`).
+- Level `-9` combines a depth-24 bounded binary-tree matcher (`bt_depth=24`) feeding `best_len` into `sa_thresh=12` before skewed suffix-array probing (`sa_win=12`, `sa_adapt=8`).
 
 
 ---
 
-## Extended Structure Corpus (`bench/make_extended_corpus.py`, 9 files / 4,507,611 B)
+## Extended Structure Corpus (`bench/make_extended_corpus.py`, 9 files / 4,559,617 B)
 
-Generated via `python3 bench/make_extended_corpus.py` to cover data structures underrepresented in Canterbury/media (JSONL/CSV with 80–500 B key distances, ARM64/RV32IMC/WASM32 binaries, IEEE-754 float32/float64 telemetry, binary STL mesh, and MCU 64–128 KiB assets/firmware):
+Generated via `python3 bench/make_extended_corpus.py` (`reps=3`, AVX2) to cover data structures underrepresented in Canterbury/media (JSONL/CSV with 80–500 B key distances, ARM64/RV32IMC/WASM32 binaries, IEEE-754 float32/float64 telemetry, binary STL mesh, and MCU 64–128 KiB assets/firmware):
 
-| File | Size | `-1` | `-6` | `-8` | `-9` |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `events_metrics.csv` | 1,048,576 | 391,086 | 309,121 | 305,778 | 302,680 |
-| `logs_structured.jsonl` | 1,048,576 | 277,845 | 217,426 | 212,428 | 207,361 |
-| `lz0_arm64_elf.bin` | 67,824 | 33,747 | 29,131 | 28,736 | 28,423 |
-| `lz0_rv32imc_objs.bin` | 9,108 | 4,152 | 3,695 | 3,621 | 3,597 |
-| `lz0_wasm32.wasm` | 140,265 | 56,599 | 46,481 | 45,846 | 45,408 |
-| `mcu_dtb_fw_128k.bin` | 131,072 | 76,045 | 72,658 | 67,899 | 65,442 |
-| `mcu_font_sprites_64k.bin` | 65,536 | 20,347 | 15,002 | 14,517 | 14,141 |
-| `mesh_torus.stl` | 1,000,084 | 287,680 | 230,528 | 228,780 | 227,941 |
-| `telemetry_f32_f64.bin` | 1,048,576 | 750,057 | 737,160 | 731,967 | 731,352 |
-| **Total (9 files, AVX2)** | **4,507,611** | **1,807,448 (40.10%, 54.00 ms)** | **1,563,871 (34.69%, 4.43 s)** | **1,531,073 (33.97%, 8.24 s)** | **1,516,943 (33.65%, 10.37 s)** |
+| File | Size | `-1` | `-6` | `-7` | `-8` | `-9` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `events_metrics.csv` | 1,048,576 | 391,086 | 309,121 | 307,105 | 305,181 | 302,053 |
+| `logs_structured.jsonl` | 1,048,576 | 277,845 | 217,426 | 213,161 | 210,777 | 207,028 |
+| `lz0_arm64_elf.bin` | 67,824 | 33,747 | 29,131 | 28,760 | 28,664 | 28,451 |
+| `lz0_rv32imc_objs.bin` | 9,108 | 4,152 | 3,695 | 3,633 | 3,621 | 3,598 |
+| `lz0_wasm32.wasm` | 192,271 | 56,599 | 46,481 | 45,860 | 45,671 | 45,434 |
+| `mcu_dtb_fw_128k.bin` | 131,072 | 76,045 | 72,658 | 66,547 | 65,929 | 65,474 |
+| `mcu_font_sprites_64k.bin` | 65,536 | 20,347 | 15,002 | 14,525 | 14,363 | 14,160 |
+| `mesh_torus.stl` | 1,000,084 | 287,680 | 230,528 | 228,208 | 228,010 | 227,927 |
+| `telemetry_f32_f64.bin` | 1,048,576 | 750,057 | 737,160 | 735,221 | 733,290 | 731,548 |
+| **Total (9 files, AVX2)** | **4,559,617** | **1,897,558 (41.62%, 48.77 ms)** | **1,661,202 (36.43%, 3.97 s)** | **1,643,020 (36.03%, 5.60 s)** | **1,635,506 (35.87%, 6.95 s)** | **1,625,673 (35.65%, 9.17 s)** |

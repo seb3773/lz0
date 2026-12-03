@@ -847,7 +847,7 @@ static U_ALWAYS_INLINE void u_relax_fast(u_dp *d, uint32_t pos, uint32_t key, in
         u_relax_um(d, pos, key, cost, sref, um, 0);
 }
 
-static void u_emit_last(const lz0_finder *f, u_dp *d, uint32_t i, int L, uint32_t off,
+static U_ALWAYS_INLINE void u_emit_last(const lz0_finder *f, u_dp *d, uint32_t i, int L, uint32_t off,
                         int cost, const u_src_ref *sref, int um, int fine_lim) {
     if (f->opts.len_code == 3) {
         if (fine_lim == 8) {
@@ -867,6 +867,10 @@ static void u_emit_last(const lz0_finder *f, u_dp *d, uint32_t i, int L, uint32_
             return;
         }
         if (fine_lim == 0) {
+            if (L == 1) {
+                u_relax_fast(d, i + 1u, off, cost + 2, sref, um);
+                return;
+            }
             for (int k = 1; k < 31; k++) {
                 int h = (int)((1u << k) - 1u);
                 int end = L < h ? L : h;
