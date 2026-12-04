@@ -135,31 +135,6 @@ void lz0_sa_probe_neighbors_timed(lz0_finder *f, uint32_t pos, int minm, int max
 
 int lz0_bt_update(lz0_finder *f, uint32_t pos, lz0_match *out, int maxout);
 
-static LZ0_ALWAYS_INLINE int keep_candidate(lz0_finder *f, lz0_match *out, int *n, int max_c,
-                                            lz0_match m) {
-    if (!is_valid_candidate(f, m.length, m.offset))
-        return 0;
-    if (max_c > 64)
-        max_c = 64;
-    int cnt = *n;
-    int m_score = -1;
-    int worst = -1;
-
-    if (cnt == max_c) {
-        worst = f->kc_worst;
-        if (worst < 0) {
-            worst = cnt <= LZ0_KC_SCALAR_MAX ? lz0_kc_worst_c(f->kc_score, out, cnt)
-                                             : lz0_simd_kc_worst(f->kc_score, out, cnt);
-            f->kc_worst = worst;
-        }
-        int worst_score = f->kc_score[worst];
-        m_score = match_score(m);
-        if (m_score <= worst_score)
-            return 0;
-    }
-    return lz0_keep_candidate_slow(f, out, n, max_c, m, m_score, worst);
-}
-
 static LZ0_ALWAYS_INLINE int keep_candidate_gt2(lz0_finder *f, lz0_match *out, int *n, int max_c,
                                                 lz0_match m) {
     int cnt = *n;
@@ -192,6 +167,15 @@ static LZ0_ALWAYS_INLINE int keep_candidate_gt2(lz0_finder *f, lz0_match *out, i
         }
     }
     return lz0_keep_candidate_slow(f, out, n, max_c, m, m_score, worst);
+}
+
+static LZ0_ALWAYS_INLINE int keep_candidate(lz0_finder *f, lz0_match *out, int *n, int max_c,
+                                            lz0_match m) {
+    if (!is_valid_candidate(f, m.length, m.offset))
+        return 0;
+    if (max_c > 64)
+        max_c = 64;
+    return keep_candidate_gt2(f, out, n, max_c, m);
 }
 
 /* Install or refine a verified periodic segment [base, end) of period p. */
