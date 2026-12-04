@@ -549,16 +549,20 @@ static int sa_probe_side(lz0_finder *f, uint32_t pos, uint32_t src, int known,
     return ml;
 }
 
-static LZ0_ALWAYS_INLINE int sa_probe_side_fast(lz0_finder *f, const unsigned char *in,
-                                                uint32_t pos, uint32_t src, int minm, int maxl,
-                                                int *best_len, lz0_match *out, int *nout,
-                                                int max_c) {
+/* Census-free specialization of sa_probe_side with known prefix length (2 or 3). */
+static LZ0_ALWAYS_INLINE int sa_probe_side_known(lz0_finder *f, const unsigned char *in,
+                                                 uint32_t pos, uint32_t src, const int known,
+                                                 int minm, int maxl, int *best_len,
+                                                 lz0_match *out, int *nout, int max_c,
+                                                 const int gt2) {
     int per = lz0_per_ml(f, pos, src, maxl);
     int ml;
     if (per >= 0)
         ml = per;
     else {
-        ml = (3 >= maxl) ? maxl : 3 + lz0_simd_matchlen(in + pos + 3, in + src + 3, maxl - 3);
+        ml = (known >= maxl) ? maxl
+                             : known + lz0_simd_matchlen(in + pos + known, in + src + known,
+                                                         maxl - known);
         if (ml >= 64)
             lz0_sa_note_period(f, pos, src, ml);
     }
@@ -568,9 +572,19 @@ static LZ0_ALWAYS_INLINE int sa_probe_side_fast(lz0_finder *f, const unsigned ch
         m.length = (uint32_t)ml;
         if (ml > *best_len)
             *best_len = ml;
-        keep_candidate_gt2(f, out, nout, max_c, m);
+        if (gt2)
+            keep_candidate_gt2(f, out, nout, max_c, m);
+        else
+            keep_candidate(f, out, nout, max_c, m);
     }
     return ml;
+}
+
+static LZ0_ALWAYS_INLINE int sa_probe_side_fast(lz0_finder *f, const unsigned char *in,
+                                                uint32_t pos, uint32_t src, int minm, int maxl,
+                                                int *best_len, lz0_match *out, int *nout,
+                                                int max_c) {
+    return sa_probe_side_known(f, in, pos, src, 3, minm, maxl, best_len, out, nout, max_c, 1);
 }
 
 /* ---- suffix-array neighbour probe -------------------------------------
@@ -678,7 +692,8 @@ static LZ0_ALWAYS_INLINE void sa_probe_pair(lz0_finder *f, uint32_t pos, int lef
     while (hits) {
         uint32_t src = (hits & 1u) ? srcL : srcR;
         hits &= hits - 1u;
-        sa_probe_side(f, pos, src, 2, minm, maxl, best_len, out, nout, NULL);
+        sa_probe_side_known(f, f->in, pos, src, 2, minm, maxl, best_len, out, nout,
+                            f->max_candidates, 0);
     }
 }
 
@@ -731,6 +746,42 @@ static LZ0_ALWAYS_INLINE void sa_probe_core(lz0_finder *f, uint32_t pos, int min
     const int can_stop =
         (!with_cen && !use_lcp && f->sa_sample <= 1 && minm >= 2 && maxl >= 2 && max_d > 32);
     const unsigned char *in_p = f->in;
+    if (!with_cen && !use_lcp && !can_stop && ms == 0 && max_d <= 16 &&
+        r - max_d >= 0 && r + max_d < ns) {
+        /* Interior window, plain pair schedule: test the 2-byte prefix of a
+         * whole segment between adapt checkpoints at once (the test does not
+         * depend on the candidate list), then probe hits in L(d), R(d) order. */
+        const uint32_t *sa0 = f->sa;
+        const int adapt_th = (adapt == 2) ? 12 : (adapt >= 3) ? adapt : 16;
+        int lo = 1;
+        while (lo <= max_d) {
+            int hi = adapt ? (lo <= 4 ? 4 : lo <= 8 ? 8 : max_d) : max_d;
+            if (hi > max_d)
+                hi = max_d;
+            uint32_t hits = 0;
+            uint32_t srcs[32];
+            int nb = 0;
+            for (int dd = lo; dd <= hi; dd++) {
+                uint32_t sL = sa0[r - dd], sR = sa0[r + dd];
+                uint32_t okL = (uint32_t)(sL < pos), okR = (uint32_t)(sR < pos);
+                uint32_t safeL = okL ? sL : pos, safeR = okR ? sR : pos;
+                hits |= (okL & (uint32_t)(lz0_ld16(in_p + safeL) == prefix)) << nb;
+                srcs[nb++] = sL;
+                hits |= (okR & (uint32_t)(lz0_ld16(in_p + safeR) == prefix)) << nb;
+                srcs[nb++] = sR;
+            }
+            while (hits) {
+                int b = lz0_kc_ctz32(hits);
+                hits &= hits - 1u;
+                sa_probe_side_known(f, in_p, pos, srcs[b], 2, minm, maxl, best_len, out, nout,
+                                    f->max_candidates, 0);
+            }
+            if (adapt && (hi == 4 || hi == 8) && *best_len >= adapt_th)
+                return;
+            lo = hi + 1;
+        }
+        return;
+    }
     int d = 1;
 #if LZ0_SA_PF_K > 0
     const uint32_t *sa = f->sa;
