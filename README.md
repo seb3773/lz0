@@ -45,6 +45,12 @@ make test_rust       # Rust crate tests + C/Rust PROT_NONE guard-page parity
 make bench_dec_rust  # x86-64 throughput comparison: C vs Rust Safe/Fast vs ASM
 ```
 
+For the zero-dependency, zero-allocation pure-Go decoder (`CGO_ENABLED=0`):
+
+```bash
+make test_go         # Go unit, zero-alloc, and C/Go L1/L6/L9 parity tests
+```
+
 For the zero-dependency Python reference decoder & stream inspector:
 
 ```bash
@@ -177,6 +183,18 @@ A standalone zero-dependency, zero-allocation `#![no_std]` crate is provided und
 cargo test --manifest-path rust/Cargo.toml -p lz0-dec --no-default-features
 cargo test --manifest-path rust/Cargo.toml -p lz0-dec --all-features
 make test_rust
+```
+
+### Go Zero-Allocation Decoder (`go/`)
+
+A standalone zero-dependency, zero-allocation pure-Go decoder (`CGO_ENABLED=0`, `package lz0dec`) is provided under `go/`:
+
+- `Decode(dst, src []byte) (int, error)`: raw LZ0 v0.1 decompression into caller slice (`0` allocations).
+- `ContainerUncompressedSize(src []byte) (int, error)`, `DecodeContainer(dst, src []byte) (int, error)`, and `Decompress(src []byte) ([]byte, error)` for `LZ01` containers.
+
+```bash
+go get github.com/seb3773/lz0/go
+make test_go
 ```
 
 ### Python Reference Decoder & Inspector (`python/lz0.py`)

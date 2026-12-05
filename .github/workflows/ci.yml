@@ -104,6 +104,28 @@ jobs:
       - name: Verify Rust crate packaging (crates.io dry-run)
         run: cargo publish --manifest-path rust/lz0-dec/Cargo.toml --dry-run
 
+  go-pure:
+    name: 'Go Pure Decoder (CGO_ENABLED=0, Race & Fuzz)'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: false
+
+      - name: Build lz0 CLI for differential parity
+        run: make -j$(nproc) bin/lz0
+
+      - name: Vet, race tests, zero-alloc check, and native fuzzing
+        run: |
+          cd go
+          CGO_ENABLED=0 go build ./...
+          go vet ./...
+          go test -v -race ./...
+          go test -fuzz=FuzzDecode -fuzztime=5s
+
   linux-cross-qemu:
     name: Linux Cross QEMU (ARM64 + RISC-V 64 Scalar & RVV)
     runs-on: ubuntu-latest
@@ -194,7 +216,7 @@ jobs:
 
   release:
     name: Package & Publish Release
-    needs: [linux-x86_64, linux-cross-qemu, windows-native, macos-arm64, rust-nostd]
+    needs: [linux-x86_64, linux-cross-qemu, windows-native, macos-arm64, rust-nostd, go-pure]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
