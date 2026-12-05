@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+__version__ = "0.9.0"
 MAGIC, DEFAULT_MAX_OUT, _MAX_ELIAS = b"LZ01", 64 * 1024 * 1024, 1 << 54
 
 

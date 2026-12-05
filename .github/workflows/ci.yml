@@ -30,6 +30,49 @@ jobs:
       - name: Run ASan + UBSan suite
         run: make sanitize
 
+      - name: Test CMake build, install, find_package(lz0 CONFIG), and pkg-config
+        run: |
+          cmake -S . -B /tmp/lz0-cmake -DCMAKE_INSTALL_PREFIX=/tmp/lz0-inst
+          cmake --build /tmp/lz0-cmake -j$(nproc)
+          ctest --test-dir /tmp/lz0-cmake --output-on-failure
+          cmake --install /tmp/lz0-cmake
+          PKG_CONFIG_PATH=/tmp/lz0-inst/lib/pkgconfig cc examples/minimal_embed.c \
+            -D_POSIX_C_SOURCE=200809L \
+            $(PKG_CONFIG_PATH=/tmp/lz0-inst/lib/pkgconfig pkg-config --cflags --libs lz0) \
+            -o /tmp/lz0-pkgconf
+          /tmp/lz0-pkgconf
+          mkdir -p /tmp/lz0-cons
+          cat > /tmp/lz0-cons/CMakeLists.txt <<'EOF'
+          cmake_minimum_required(VERSION 3.16)
+          project(lz0_cons C)
+          find_package(lz0 CONFIG REQUIRED)
+          add_executable(cons main.c)
+          target_link_libraries(cons PRIVATE lz0::lz0 lz0::lz0dec)
+          EOF
+          cp examples/minimal_embed.c /tmp/lz0-cons/main.c
+          cmake -S /tmp/lz0-cons -B /tmp/lz0-cons/build -DCMAKE_PREFIX_PATH=/tmp/lz0-inst
+          cmake --build /tmp/lz0-cons/build
+          /tmp/lz0-cons/build/cons
+          rm -rf /tmp/lz0-cmake /tmp/lz0-inst /tmp/lz0-cons /tmp/lz0-pkgconf
+
+      - name: Verify npm and Python packaging metadata
+        run: |
+          npm pack --dry-run
+          python3 -c 'import tomllib; d = tomllib.load(open("python/pyproject.toml", "rb")); assert d["project"]["name"] == "lz0-dec"'
+
+      - name: Run libFuzzer smoke check (if libFuzzer runtime available)
+        run: |
+          if command -v clang >/dev/null 2>&1 && \
+             printf 'int LLVMFuzzerTestOneInput(const unsigned char *d, unsigned long s){(void)d;(void)s;return 0;}\n' | \
+             clang -x c - -fsanitize=fuzzer -o /tmp/fz_probe 2>/dev/null; then
+            rm -f /tmp/fz_probe
+            make tests/fuzz_libfuzzer
+            ./tests/fuzz_libfuzzer -max_total_time=10
+            rm -f tests/fuzz_libfuzzer crash-* timeout-* leak-*
+          else
+            echo "libFuzzer runtime not available, skipping fuzz_libfuzzer"
+          fi
+
   rust-nostd:
     name: 'Rust #![no_std] (Safe & Fast, Bare-Metal, PROT_NONE)'
     runs-on: ubuntu-latest
@@ -57,6 +100,9 @@ jobs:
 
       - name: Run C <-> Rust PROT_NONE guard-page differential tests
         run: make test_rust
+
+      - name: Verify Rust crate packaging (crates.io dry-run)
+        run: cargo publish --manifest-path rust/lz0-dec/Cargo.toml --dry-run
 
   linux-cross-qemu:
     name: Linux Cross QEMU (ARM64 + RISC-V 64 Scalar & RVV)

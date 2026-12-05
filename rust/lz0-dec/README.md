@@ -4,10 +4,19 @@ Zero-allocation `#![no_std]` decompressor for the **LZ0 v0.1** bitstream and **L
 
 ## Features
 
-- `#![no_std]` compatible (no `alloc` required).
+- `#![no_std]` compatible (no `alloc` required, MSRV `1.81`).
 - `#![forbid(unsafe_code)]` by default (`decode`, `decode_container`, `container_uncompressed_size`).
 - Optional `fast` feature for bounds-checked unrolled hot loops (`unsafe` confined to explicit fast paths).
 - Bounded error reporting via `DecodeError` on truncated, malformed, or overflowing inputs.
+
+## Installation
+
+```toml
+[dependencies]
+lz0-dec = "0.9"
+# Or for maximum throughput:
+# lz0-dec = { version = "0.9", features = ["fast"] }
+```
 
 ## Quick Example
 

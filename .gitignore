@@ -24,6 +24,7 @@ tests/test_window
 tests/test_limits
 tests/test_ultra16
 tests/test_guard_rust
+tests/test_rv32_elf
 tests/*_arm64
 tests/*_riscv64
 tests/*.exe
@@ -52,6 +53,10 @@ bench/corpus/*.raw
 bench/blobs/
 __pycache__/
 *.pyc
+*.egg-info/
+.eggs/
+python/dist/
+python/build/
 
 # Dynamic analysis, profiling and core dumps
 vgcore.*

@@ -49,18 +49,27 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT WIN32 AND NOT
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
     list(APPEND LZ0DEC_SRCS
         lz0/lz0dec_arm64.S
+        lz0/lz0dec_fast_arm64.S
         lz0/lz0dec_tiny_arm64.S
         lz0/lz0dec_ultra_tiny_arm64.S
     )
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^riscv64$")
     list(APPEND LZ0DEC_SRCS
         lz0/lz0dec_riscv64.S
+        lz0/lz0dec_fast_riscv64.S
         lz0/lz0dec_tiny_riscv64.S
         lz0/lz0dec_ultra_tiny_riscv64.S
+    )
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^riscv32")
+    list(APPEND LZ0DEC_SRCS
+        lz0/lz0dec_tiny_riscv32.S
+        lz0/lz0dec_ultra_tiny_riscv32.S
     )
 endif()
 
 add_library(lz0dec STATIC ${LZ0DEC_SRCS})
+add_library(lz0::lz0 ALIAS lz0)
+add_library(lz0::lz0dec ALIAS lz0dec)
 target_include_directories(lz0dec PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/lz0>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
@@ -81,13 +90,27 @@ target_link_libraries(minimal_embed PRIVATE lz0 lz0dec)
 enable_testing()
 add_test(NAME minimal_embed COMMAND minimal_embed)
 
+include(CMakePackageConfigHelpers)
+
 set(PREFIX "${CMAKE_INSTALL_PREFIX}")
 set(LIBDIR "${CMAKE_INSTALL_FULL_LIBDIR}")
 set(INCLUDEDIR "${CMAKE_INSTALL_FULL_INCLUDEDIR}")
 set(VERSION "${PROJECT_VERSION}")
 configure_file(lz0.pc.in "${CMAKE_CURRENT_BINARY_DIR}/lz0.pc" @ONLY)
 
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/lz0Config.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/lz0Config.cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/lz0"
+)
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/lz0ConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMinorVersion
+)
+
 install(TARGETS lz0 lz0dec lz0_cli lz0dec_cli
+    EXPORT lz0Targets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
@@ -96,5 +119,15 @@ install(FILES lz0/lz0.h lz0/lz0dec.h lz0/lz0dec_min.h
 )
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/lz0.pc"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+)
+install(EXPORT lz0Targets
+    FILE lz0Targets.cmake
+    NAMESPACE lz0::
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/lz0"
+)
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/lz0Config.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/lz0ConfigVersion.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/lz0"
 )
 

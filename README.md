@@ -107,6 +107,17 @@ int n = lz0_decompress_to(raw, (int)raw_size, out, (int)out_cap);
 
 `lz0_config_level` initializes all parser and bitstream settings inside the caller's `lz0_config` struct (`len_code = 3`, `offset_lsb_bits = 8`). Concurrent `lz0_compress` calls using separate `lz0_config` structs are re-entrant and thread-safe (`make threadsafe`). Legacy globals `lz0_len_code` and `lz0_offset_lsb_bits` remain fixed at 3 and 8 for compatibility with encoding v0.1.
 
+### C / C++ Packaging & Single-Header Integration
+
+- **System install + `pkg-config`**:
+  ```bash
+  make install PREFIX=/usr/local   # installs lz0/lz0dec CLIs, liblz0.a, liblz0dec.a, headers, and lz0.pc
+  cc app.c $(pkg-config --cflags --libs lz0) -o app
+  ```
+- **CMake (`FetchContent` / `add_subdirectory` / `find_package(lz0 CONFIG)`)**: links targets `lz0::lz0` (encoder + library decoder) and `lz0::lz0dec` (standalone decoders). See [examples/minimal_embed.c](examples/minimal_embed.c).
+- **Single-header decoder**: drop [lz0/lz0dec_min.h](lz0/lz0dec_min.h) directly into your project with `#define LZ0DEC_IMPLEMENTATION` in one C translation unit (zero dependencies, zero heap).
+- **Homebrew formula template**: see [packaging/homebrew/lz0.rb](packaging/homebrew/lz0.rb) (`seb3773/homebrew-tap`).
+
 ## Stream
 
 The decoder consumes four operations.
@@ -135,7 +146,7 @@ Gamma coding, the length code, and the worked examples are in [docs/LZ0_FORMAT.m
 
 ## Encoder
 
-Matches come from a 3-byte hash chain (`2^17` buckets) and a suffix array built with SA-IS (enabled from level 3 upward). A prefix-doubling builder (`lz0_sa_algo = 0`) exists to check that both builders emit the same `sa[]` and `rank[]`. Every 16 KiB window is independently classified for high entropy, multi-byte raster/audio strides (`bpp`), and local table periodicity, allowing early incompressible bailout (`~480–510 MB/s`, `1.01 B/byte` peak heap on incompressible streams like `star.png`). Level 1 uses a streaming low-RAM greedy fast path (`compress_fast_greedy` in `lz0/lz0_compress.c`) with 2-slot hash buckets (`~79 ms` total across the 19-file corpus). Level 6 keeps two live SDP states per position with selective fine match emission and literal headroom tie-breaking. Level 9 uses `lz0/lz0_ultra.c`: a tiered-SoA sparse DP parser with active-row slab pooling (`8 / 32 / 64..256` slots), open-addressed hash lookup, `8x16` block-max eviction, and a reference-counted DAG backtrack arena (`K = 64` by default, depth-16 bounded binary tree + pure SA window `96`). From 16 MiB upward, `lz0_parse_ultra` falls back cleanly to `lz0_parse_sdp` (`K = 32`).
+Matches come from a 3-byte hash chain (`2^17` buckets) and a suffix array built with SA-IS (enabled from level 3 upward). A prefix-doubling builder (`lz0_sa_algo = 0`) exists to check that both builders emit the same `sa[]` and `rank[]`. Every 16 KiB window is independently classified for high entropy, multi-byte raster/audio strides (`bpp`), and local table periodicity, allowing early incompressible bailout (`~480–510 MB/s`, `1.01 B/byte` peak heap on incompressible streams like `star.png`). Level 1 uses a streaming low-RAM greedy fast path (`compress_fast_greedy` in `lz0/lz0_compress.c`) with 2-slot hash buckets (`~78 ms` total across the 19-file corpus). Level 6 keeps two live SDP states per position with selective fine match emission, Pareto candidate pruning, and literal headroom tie-breaking. Level 9 uses `lz0/lz0_ultra.c`: a tiered-SoA sparse DP parser with active-row slab pooling (`8 / 32 / 64..256` slots), open-addressed hash lookup, `8x16` block-max eviction, and a reference-counted DAG backtrack arena (`K = 48`, `ultra_margin = 8`, depth-24 bounded binary tree + SA window `16` with `sa_adapt = 8` by default). From 16 MiB upward, `lz0_parse_ultra` falls back cleanly to `lz0_parse_sdp` (`K = 32`).
 
 The scalar C kernels and the x86-64 (SSE2 / AVX2), AArch64 (NEON), and RISC-V (RVV 1.0) vector kernels are checked against each other by `make test` (`simd`, `sa_probe`) and `make enc_tiers`. Any encoder that emits v0.1 is valid. H2C8 does not have to be reimplemented in order to decode LZ0. Notes on the search: [docs/LZ0_ENCODER.md](docs/LZ0_ENCODER.md).
 
@@ -170,9 +181,10 @@ make test_rust
 
 ### Python Reference Decoder & Inspector (`python/lz0.py`)
 
-A standalone zero-dependency Python reference decoder and stream inspector (`python/lz0.py`) mirrors [docs/LZ0_FORMAT.md](docs/LZ0_FORMAT.md) directly (`BitReader`, Elias gamma, `LiteralRun` / `MatchLast` / `MatchNew` / `EOF`, `last_offset`, and localized bit-level error reporting):
+A standalone zero-dependency Python reference decoder and stream inspector (`python/lz0.py`, packaged via [python/pyproject.toml](python/pyproject.toml) as `lz0-dec`) mirrors [docs/LZ0_FORMAT.md](docs/LZ0_FORMAT.md) directly (`BitReader`, Elias gamma, `LiteralRun` / `MatchLast` / `MatchNew` / `EOF`, `last_offset`, and localized bit-level error reporting):
 
 ```bash
+pip install ./python                            # installs lz0 module + lz0-py CLI
 python3 python/lz0.py inspect sample.lz0          # token-by-token dump (--bits, --limit N, --summary)
 python3 python/lz0.py decode sample.lz0 out.bin    # auto-detects LZ01 container (or --raw)
 make test_python
@@ -180,7 +192,7 @@ make test_python
 
 ### JavaScript Zero-Allocation Decoder (`js/lz0dec.mjs`)
 
-A standalone zero-dependency ES module (`11.8 KiB` source, `2.8 KiB` gzipped) for browsers, Node, Deno, and Bun writes directly into a caller-supplied `Uint8Array` with zero internal buffer allocations (`decode(input, output) -> decodedSize`), strict overlap/bounds/Elias-overflow validation (`Lz0Error` with `ERROR_CODES`), and optional `LZ01` container helpers (`containerUncompressedSize`, `decodeContainer`):
+A standalone zero-dependency ES module (`11.8 KiB` source, `2.8 KiB` gzipped) for browsers, Node, Deno, and Bun writes directly into a caller-supplied `Uint8Array` with zero internal buffer allocations (`decode(input, output) -> decodedSize`), strict overlap/bounds/Elias-overflow validation (`Lz0Error` with `ERROR_CODES`), and optional `LZ01` container helpers (`containerUncompressedSize`, `decodeContainer`). Packaged together with the WASM codec via [package.json](package.json) (`@seb3773/lz0`):
 
 ```javascript
 import { decode, decodeContainer, containerUncompressedSize } from "./js/lz0dec.mjs";
@@ -193,7 +205,7 @@ const size = decodeContainer(lz0Bytes, out);
 
 **Live Browser Playground**: [Try LZ0 in your browser](https://seb3773.github.io/lz0/) (`wasm/index.html`, runs client-side in a Web Worker with zero uploads).
 
-The freestanding WASM32 build ([wasm/lz0.wasm](wasm/lz0.wasm), `137.0 KiB` raw / `46.1 KiB` gzipped — built directly from the unmodified C encoder and decoder via `clang --target=wasm32 -nostdlib` without Emscripten) pairs with an ESM wrapper ([wasm/lz0.mjs](wasm/lz0.mjs)) providing full encoding (`-1..-9`) and decoding in browsers, Node, Deno, and Bun:
+The freestanding WASM32 build ([wasm/lz0.wasm](wasm/lz0.wasm), `154.9 KiB` raw / `49.2 KiB` gzipped — built directly from the unmodified C encoder and decoder via `clang --target=wasm32 -nostdlib` without Emscripten) pairs with an ESM wrapper ([wasm/lz0.mjs](wasm/lz0.mjs)) providing full encoding (`-1..-9`) and decoding in browsers, Node, Deno, and Bun:
 
 ```javascript
 import { LZ0 } from "./wasm/lz0.mjs";
@@ -215,8 +227,8 @@ Per-file numbers, the corpus, and the machine are in [docs/BENCHMARKS.md](docs/B
 
 | Set | Raw | LZ4 | LZ4HC -9 | LZ0 -1 | LZ0 -6 | LZ0 -9 |
 |---|---:|---:|---:|---:|---:|---:|
-| 19 files | 5,861,382 B | 64.43% | 53.46% | 53.47% | 44.62% | 43.47% |
-| 8 concatenated blobs | 16,252,928 B | 80.85% | 75.82% | — | 67.48% | 67.07% |
+| 19 files | 5,861,382 B | 64.43% | 53.46% | 53.47% | 44.56% | 43.46% |
+| 8 concatenated blobs | 16,252,928 B | 80.85% | 75.82% | — | 67.46% | 67.06% |
 
 The blob set is heavy with PNG, which is why those ratios sit higher. UPKR is smaller on text, executables, and `kennedy.xls` (6.30% against 19.05% for LZ0 -9). LZ0 -9 is smaller than UPKR on the already-compressed samples in that set (`avatar.jpg`, `star.png`, `break.mp3`), and early incompressible bailout keeps `star.png` at `100.00%` (`+5 B`) across all levels `-1..-9`. ZX0 is slightly smaller than LZ0 -9 on `fields.c` and `sum`. It was not run on the larger files.
 

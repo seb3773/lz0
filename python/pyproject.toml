@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lz0-dec"
+version = "0.9.0"
+description = "Zero-dependency pure-Python reference decoder and stream inspector for LZ0 v0.1"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [{ name = "seb3773" }]
+keywords = ["compression", "lz0", "decoder", "bitstream", "inspector"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: System :: Archiving :: Compression",
+]
+
+[project.urls]
+Homepage = "https://github.com/seb3773/lz0"
+Repository = "https://github.com/seb3773/lz0"
+
+[project.scripts]
+lz0-py = "lz0:main"
+
+[tool.setuptools]
+py-modules = ["lz0"]
