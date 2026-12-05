@@ -25,6 +25,8 @@ tests/test_limits
 tests/test_ultra16
 tests/test_guard_rust
 tests/test_rv32_elf
+tests/test_z80
+tests/test_armv6m_elf
 tests/*_arm64
 tests/*_riscv64
 tests/*.exe

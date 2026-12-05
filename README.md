@@ -32,6 +32,8 @@ With a cross compiler and QEMU:
 make test_arm64
 make test_riscv64
 make test_riscv32   # RV32IC (ESP32-C3/C6, CH32V, RP2350 Hazard3) under QEMU
+make test_armv6m    # ARMv6-M / Cortex-M0+ (Thumb-1) under QEMU
+make test_z80       # Z80 8-bit decoders via z80asm + built-in Z80 interpreter
 make bench_dec
 make bench_dec_arm64
 make bench_dec_riscv64
@@ -164,12 +166,17 @@ The scalar C kernels and the x86-64 (SSE2 / AVX2), AArch64 (NEON), and RISC-V (R
 | `lz0/lz0dec_ref.c` | Reference, read beside the format document | — |
 | `lz0/lz0dec_min.c` | One C function, no heap, written to compile small | 1,086 B (x64) / 1,004 B (ARM64) / 782 B (RV64) at `-Os` |
 | `lz0/lz0dec_ultra_tiny_x86_16.S` | 16-bit 8086 real-mode bootsector/COM decoder (`DS:SI` -> `ES:DI`), unchecked trusted stream | 117 B (raw `.bin`) |
+| `lz0/lz0dec_ultra_tiny_z80.S` | Z80 8-bit decoder (`HL` -> `DE`), zero table, 2-byte frame (10 B peak), unchecked trusted stream | 200 B (raw `.bin`) |
+| `lz0/lz0dec_tiny_z80.S` | Z80 8-bit decoder, zero table, 6-byte frame (14 B peak), full safety contract | 338 B (raw `.bin`) |
+| `lz0/lz0dec_ultra_tiny_armv6m.S` | ARMv6-M / Cortex-M0+ Thumb-1 (`(in, out)`), zero table, `ldrb`/`strb` only, unchecked trusted stream | 160 B |
+| `lz0/lz0dec_tiny_armv6m.S` | ARMv6-M / Cortex-M0+ Thumb-1, zero table, `ldrb`/`strb` only, full safety contract | 248 B |
+| `lz0/lz0dec_ultra_tiny_riscv32.S`, `lz0dec_tiny_riscv32.S` | RISC-V 32 (`RV32IC`), zero stack, zero unaligned access (`ultra_tiny` / `tiny`) | 168 B / 298 B |
 | `lz0/lz0dec_ultra_tiny_x86_64.S`, `lz0dec_ultra_tiny_arm64.S`, `lz0dec_ultra_tiny_riscv64.S` | Ultra-tiny 2-arg assembly (`(in, out)`), zero heap, unchecked trusted stream | 143 B (x64) / 224 B (ARM64) / 188 B (RV64) |
 | `lz0/lz0dec_tiny_x86_64.S`, `lz0dec_tiny_arm64.S`, `lz0dec_tiny_riscv64.S` | Tiny assembly, zero heap, full safety contract | 288 B (x64) / 376 B (ARM64) / 300 B (RV64) |
 | `lz0/lz0dec_x86_64.S`, `lz0dec_arm64.S`, `lz0dec_riscv64.S` | Compact assembly, zero heap | 1,151 B (x64) / 1,296 B (ARM64) / 1,056 B (RV64) |
 | `lz0/lz0dec_fast_x86_64.S`, `lz0dec_fast_arm64.S`, `lz0dec_fast_riscv64.S` | Larger assembly, aimed at throughput | 2,898 B (x64) / 2,852 B (ARM64) / 3,280 B (RV64) |
 
-The ultra-tiny, tiny, and compact AArch64 and RV64 decoders are leaf functions with zero stack frame (`lz0dec_tiny_x86_64` uses only `push rbp; mov rbp, rsp`; `lz0dec_ultra_tiny_x86_64` saves only `rbx` and `out_start`). The x86-64 compact decoder saves only `rbx`/`rbp` plus at most one return address (`<= 32` bytes stack frame total). The fast decoders keep a small constant table, copy wider in the middle of the buffer, and take a checked path for the tail. `tests/test_guard.c` maps a `PROT_NONE` page immediately after the input and the output (`lz0dec_ultra_tiny` is checked on valid roundtrips). `make ultra16` assembles `lz0/lz0dec_ultra_tiny_x86_16.S` to a 117 B raw 8086 binary and executes its machine bytes in segmented real-mode test cases (`DS != ES` and `DS == ES`).
+The ultra-tiny, tiny, and compact AArch64 and RV64 decoders are leaf functions with zero stack frame (`lz0dec_tiny_x86_64` uses only `push rbp; mov rbp, rsp`; `lz0dec_ultra_tiny_x86_64` saves only `rbx` and `out_start`). The x86-64 compact decoder saves only `rbx`/`rbp` plus at most one return address (`<= 32` bytes stack frame total). The ARMv6-M Cortex-M0+ decoders use strictly 16-bit Thumb-1 instructions (except intra-file `bl`), zero literal pools, and `ldrb`/`strb` only (`248 B` tiny with a 24-byte frame / `160 B` ultra_tiny with a 20-byte frame, compared to `988 B` for `lz0dec_min` at `-Os`, tested via `make test_armv6m` with `PROT_NONE` guard pages under `qemu-arm-static`). The fast decoders keep a small constant table, copy wider in the middle of the buffer, and take a checked path for the tail. `tests/test_guard.c` maps a `PROT_NONE` page immediately after the input and the output (`lz0dec_ultra_tiny` is checked on valid roundtrips). `make ultra16` assembles `lz0/lz0dec_ultra_tiny_x86_16.S` to a 117 B raw 8086 binary and executes its machine bytes in segmented real-mode test cases (`DS != ES` and `DS == ES`). `make test_z80` assembles the two Z80 decoders with `z80asm` and executes their machine bytes in a Z80 interpreter that maps exactly the input and output ranges (the 8-bit equivalent of the `PROT_NONE` guard pages), comparing every result against `lz0dec_min`; the Z80 port has no C ABI, its register interface is documented in the `.S` headers. The Z80 decoders are 338 B and 200 B against 298 B and 168 B for RV32IC: on an 8-bit ALU every bound costs a 16-bit compare or borrow test against a frame slot, and each 16-bit Elias or offset value needs a register pair and a carry chain, so the checked decoder cannot reach the 32-bit number without giving up the contract. The checked Z80 decoder keeps its bounds in a three-word IX frame that is filled from the argument registers before the first push, so its prologue contains no `(ix+d)` operand at all and the `EXX` shadow set stays untouched (the harness requires the shadow registers to survive); the bit reader is one shared four-byte `tbit` routine called from ten sites instead of the eleven inline refill tests the frame-first version carried. The 132 bytes cost 16 T-states per bit read: `make test_z80` measures 176-247 T per decoded byte against 156-218 T for the frame-first decoder on the same corpus at level 6.
 
 ### Rust `#![no_std]` Decoder (`rust/lz0-dec`)
 

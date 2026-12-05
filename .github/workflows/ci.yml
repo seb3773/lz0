@@ -127,12 +127,12 @@ jobs:
           go test -fuzz=FuzzDecode -fuzztime=5s
 
   linux-cross-qemu:
-    name: Linux Cross QEMU (ARM64 + RISC-V 64 Scalar & RVV)
+    name: Linux Cross QEMU (ARM64, ARMv6-M, RV64/RV32 & Z80)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install cross-compilers and QEMU user emulators
+      - name: Install cross-compilers, z80asm, and QEMU user emulators
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -141,7 +141,8 @@ jobs:
             gcc-riscv64-linux-gnu \
             libc6-dev-riscv64-cross \
             clang \
-            lld
+            lld \
+            z80asm
           sudo apt-get install -y qemu-user-static || \
             sudo apt-get install -y qemu-user
 
@@ -167,6 +168,14 @@ jobs:
         run: |
           RV32_EMU="$(command -v qemu-riscv32-static || command -v qemu-riscv32)"
           make test_riscv32 RISCV32_EMU="$RV32_EMU"
+
+      - name: Run ARMv6-M (Cortex-M0+ Thumb-1) tests under QEMU
+        run: |
+          ARM32_EMU="$(command -v qemu-arm-static || command -v qemu-arm)"
+          make test_armv6m ARM32_EMU="$ARM32_EMU"
+
+      - name: Run Z80 (8-bit) assembler & interpreter tests
+        run: make test_z80
 
   windows-native:
     name: Windows x86-64 (MSYS2 MinGW-w64)

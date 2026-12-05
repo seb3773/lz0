@@ -26,13 +26,15 @@ else ifeq ($(UNAME_M),riscv64)
 HOST_ASM_DEC = lz0/lz0dec_riscv64.S lz0/lz0dec_fast_riscv64.S lz0/lz0dec_tiny_riscv64.S lz0/lz0dec_ultra_tiny_riscv64.S
 else ifneq ($(filter riscv32%,$(UNAME_M)),)
 HOST_ASM_DEC = lz0/lz0dec_tiny_riscv32.S lz0/lz0dec_ultra_tiny_riscv32.S
+else ifneq ($(filter arm%,$(UNAME_M)),)
+HOST_ASM_DEC = lz0/lz0dec_tiny_armv6m.S lz0/lz0dec_ultra_tiny_armv6m.S
 else
 HOST_ASM_DEC = lz0/lz0dec_x86_64.S lz0/lz0dec_fast_x86_64.S lz0/lz0dec_tiny_x86_64.S lz0/lz0dec_ultra_tiny_x86_64.S
 endif
 
 LZ0DEC_SRC = lz0/lz0dec_ref.c lz0/lz0dec_min.c $(HOST_ASM_DEC)
 
-.PHONY: all bench clean test smoke bounds limits diag sdp32 scale prof cmpfind jumpsweep pruneab bits final gap saab streamab freeze vectors boundary malformed fuzz guard simd sa_probe enc_bench enc_tiers find_bench mem_peak lz0 lz0dec cli sanitize valgrind bench_all bench_ratio bench_dec bench_dec_arm64 bench_dec_riscv64 bench_dec_rust bench_dec_js bench_blobs test_arm64 arm64 test_riscv64 riscv64 test_riscv32 riscv32 windows test_windows ultra16 test_rust test_go test_python test_js wasm test_wasm bench_wasm dist dist_linux dist_arm64 dist_riscv64 dist_windows dist_macos
+.PHONY: all bench clean test smoke bounds limits diag sdp32 scale prof cmpfind jumpsweep pruneab bits final gap saab streamab freeze vectors boundary malformed fuzz guard simd sa_probe enc_bench enc_tiers find_bench mem_peak lz0 lz0dec cli sanitize valgrind bench_all bench_ratio bench_dec bench_dec_arm64 bench_dec_riscv64 bench_dec_rust bench_dec_js bench_blobs test_arm64 arm64 test_riscv64 riscv64 test_riscv32 riscv32 test_armv6m armv6m z80 test_z80 windows test_windows ultra16 test_rust test_go test_python test_js wasm test_wasm bench_wasm dist dist_linux dist_arm64 dist_riscv64 dist_windows dist_macos
 
 all: bin/lz0 bin/lz0dec bench/lz0_bench bench/lz0_smoke bench/lz0_bounds bench/lz0_diag_rep bench/lz0_sdp32 bench/lz0_scale bench/lz0_prof bench/lz0_cmpfind bench/lz0_jumpsweep bench/lz0_pruneab bench/lz0_bits bench/lz0_final
 
@@ -485,6 +487,57 @@ test_riscv32: bin/lz0 tests/test_rv32.c $(RISCV32_DEC_SRC)
 
 riscv32: test_riscv32
 
+ARM32_CLANG ?= clang
+ARM32_LLD ?= $(shell command -v ld.lld 2>/dev/null || find $(HOME)/.rustup -name ld.lld 2>/dev/null | head -n 1)
+ARM32_EMU ?= $(shell command -v qemu-arm-static 2>/dev/null || echo qemu-arm)
+ARM32_TARGET = --target=armv6m-none-eabi -mcpu=cortex-m0plus -march=armv6-m -mthumb
+ARM32_DEC_SRC = lz0/lz0dec_tiny_armv6m.S lz0/lz0dec_ultra_tiny_armv6m.S
+
+# ---- Z80 (8-bit): assembled with z80asm to raw position-dependent blobs ----
+# The decoders have a register-level interface (no C ABI); tests/test_z80.c
+# executes the machine code in a Z80 interpreter instead of a C call.
+Z80ASM ?= z80asm
+Z80ASM_BIN := $(shell command -v $(Z80ASM) 2>/dev/null)
+Z80_CHECK = @test -n "$(Z80ASM_BIN)" || { echo "error: $(Z80ASM) not found (install z80asm or set Z80ASM=...)"; exit 1; }
+Z80_DEC_BIN = bin/lz0dec_tiny_z80.bin bin/lz0dec_ultra_tiny_z80.bin
+
+bin/lz0dec_tiny_z80.bin: lz0/lz0dec_tiny_z80.S
+	$(Z80_CHECK)
+	mkdir -p bin
+	$(Z80ASM) -o $@ $<
+
+bin/lz0dec_ultra_tiny_z80.bin: lz0/lz0dec_ultra_tiny_z80.S
+	$(Z80_CHECK)
+	mkdir -p bin
+	$(Z80ASM) -o $@ $<
+
+tests/test_z80: tests/test_z80.c $(LZ0_SRC) lz0/lz0dec_min.c
+	$(CC) $(CFLAGS) -o $@ tests/test_z80.c lz0/lz0dec_min.c $(LZ0_SRC)
+
+z80: $(Z80_DEC_BIN)
+	@ls -l $(Z80_DEC_BIN)
+
+test_z80: $(Z80_DEC_BIN) tests/test_z80
+	$(Z80_CHECK)
+	@echo "=== Z80 decoder tests (machine code executed by tests/test_z80.c) ==="
+	./tests/test_z80 bin/lz0dec_tiny_z80.bin bin/lz0dec_ultra_tiny_z80.bin
+
+test_armv6m: bin/lz0 tests/test_armv6m.c $(ARM32_DEC_SRC)
+	@echo "=== Cross-compiling and running ARMv6-M (Cortex-M0+) tests under QEMU ==="
+	@test -n "$(ARM32_LLD)" || { echo "error: ld.lld not found (install lld or set ARM32_LLD)"; exit 1; }
+	mkdir -p tests/.armv6m_obj
+	$(ARM32_CLANG) $(ARM32_TARGET) -ffreestanding -fno-builtin -nostdlib -O2 -std=c11 -Wall -Wextra -Wno-unused-parameter -Ilz0 -c tests/test_armv6m.c -o tests/.armv6m_obj/test_armv6m.o
+	$(ARM32_CLANG) $(ARM32_TARGET) -c lz0/lz0dec_tiny_armv6m.S -o tests/.armv6m_obj/tiny.o
+	$(ARM32_CLANG) $(ARM32_TARGET) -c lz0/lz0dec_ultra_tiny_armv6m.S -o tests/.armv6m_obj/utiny.o
+	$(ARM32_LLD) -m armelf_linux_eabi -static -e _start tests/.armv6m_obj/*.o -o tests/test_armv6m_elf
+	@size tests/.armv6m_obj/tiny.o tests/.armv6m_obj/utiny.o || true
+	rm -rf tests/.armv6m_obj
+	$(ARM32_EMU) ./tests/test_armv6m_elf < /dev/null
+	$(PYTHON) -c 'import struct,subprocess,tempfile,os,sys; files=["bench/corpus/fields.c","bench/corpus/grammar.lsp","bench/corpus/xargs.1","bench/corpus/cp.html","bench/corpus/sum","bench/corpus/alice29.txt","bench/corpus/lz0_win64.exe"]; exec("with tempfile.TemporaryDirectory() as d:\n p=os.path.join(d,\"c.lz0\")\n for f in files:\n  o=open(f,\"rb\").read()\n  for l in (1,6,9):\n   subprocess.run([\"./bin/lz0\",\"c\",f\"-{l}\",f,p],check=True,stdout=subprocess.DEVNULL)\n   r=open(p,\"rb\").read()[8:]\n   sys.stdout.buffer.write(struct.pack(\"<II\",len(r),len(o))+r+o)")' | $(ARM32_EMU) ./tests/test_armv6m_elf
+	@echo "All ARMv6-M (Cortex-M0+) tests passed cleanly under QEMU!"
+
+armv6m: test_armv6m
+
 RUN_WIN ?= WINEDEBUG=-all wine
 WIN_DEC_SRC = lz0/lz0dec_ref.c lz0/lz0dec_min.c lz0/lz0dec_x86_64.S lz0/lz0dec_fast_x86_64.S lz0/lz0dec_tiny_x86_64.S lz0/lz0dec_ultra_tiny_x86_64.S
 
@@ -518,7 +571,7 @@ test_windows: windows
 
 clean:
 	rm -f bench/lz0_* bench/dump_rep bench/debug_a3 bench/count_bench bench/scatter_bench
-	rm -f bin/lz0* tests/test_vectors tests/test_boundary tests/test_malformed tests/test_fuzz tests/fuzz_libfuzzer tests/test_guard tests/test_simd tests/test_sa_probe tests/test_threadsafe tests/test_window tests/test_limits tests/test_ultra16 tests/test_guard_rust tests/test_rv32_elf tests/*_arm64 tests/*_riscv64 tests/*.exe
+	rm -f bin/lz0* tests/test_vectors tests/test_boundary tests/test_malformed tests/test_fuzz tests/fuzz_libfuzzer tests/test_guard tests/test_simd tests/test_sa_probe tests/test_threadsafe tests/test_window tests/test_limits tests/test_ultra16 tests/test_guard_rust tests/test_rv32_elf tests/test_armv6m_elf tests/test_z80 tests/*_arm64 tests/*_riscv64 tests/*.exe
 	rm -rf dist build
 
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)

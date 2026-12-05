@@ -85,6 +85,17 @@ int lz0dec_tiny_riscv32(const unsigned char *in, int in_size,
                         unsigned char *out, int out_max);
 #endif
 
+#if defined(__ELF__) && defined(__arm__) && !defined(__aarch64__) && !defined(_WIN32)
+/*
+ * Ultra-Tiny ASM (ARMv6-M / Thumb-1): 160 B, zero table/literal pool, ldrb/strb
+ * only, 20-byte frame (r4-r7 + lr); UNCHECKED trusted-stream API.
+ */
+int lz0dec_ultra_tiny_armv6m(const unsigned char *in, unsigned char *out);
+/* Tiny ASM (ARMv6-M / Thumb-1): 248 B, zero table, ldrb/strb only, full checks */
+int lz0dec_tiny_armv6m(const unsigned char *in, int in_size,
+                       unsigned char *out, int out_max);
+#endif
+
 #if (defined(__ELF__) || defined(_WIN32) || defined(__APPLE__)) && (defined(__x86_64__) || defined(_M_X64))
 #define lz0dec_fast lz0dec_fast_x86_64
 #define lz0dec_compact lz0dec_x86_64
@@ -105,6 +116,11 @@ int lz0dec_tiny_riscv32(const unsigned char *in, int in_size,
 #define lz0dec_compact lz0dec_min
 #define lz0dec_tiny lz0dec_tiny_riscv32
 #define lz0dec_ultra_tiny lz0dec_ultra_tiny_riscv32
+#elif defined(__ELF__) && defined(__arm__) && !defined(__aarch64__) && !defined(_WIN32)
+#define lz0dec_fast lz0dec_min
+#define lz0dec_compact lz0dec_min
+#define lz0dec_tiny lz0dec_tiny_armv6m
+#define lz0dec_ultra_tiny lz0dec_ultra_tiny_armv6m
 #else
 #define lz0dec_fast lz0dec_min
 #define lz0dec_compact lz0dec_min
@@ -153,6 +169,35 @@ static inline int lz0dec_ultra_tiny(const unsigned char *in, unsigned char *out)
     return (int)(out - op0);
 }
 #endif
+
+/* ======================================================================== */
+/* Z80 (8-bit) assembly decoders - register-level interface, no C prototype */
+/*                                                                          */
+/* `lz0/lz0dec_tiny_z80.S` and `lz0/lz0dec_ultra_tiny_z80.S` are assembled  */
+/* by z80asm into raw machine code that is entered with the registers below */
+/* instead of the C ABI, so nothing is declared for them in this header.    */
+/* They are deliberately outside the per-architecture `#if` chain above;    */
+/* the same is true of `lz0/lz0dec_ultra_tiny_x86_16.S`, which is 8086      */
+/* real-mode machine code.  Callers load the `.bin` blob and jump to it:    */
+/*                                                                          */
+/*   lz0dec_tiny_z80        in  HL = in, BC = in_size, DE = out,            */
+/*                              IX = out_max                                */
+/*                          out HL = size, DE = out_end, CF = 0             */
+/*                              HL = 0xFFFF, CF = 1 on any contract error   */
+/*                              (16-bit int: sizes must be 1..32767)        */
+/*   lz0dec_ultra_tiny_z80  in  HL = in, DE = out                           */
+/*                          out HL = size, DE = out_end                     */
+/*                              (unchecked trusted stream, like the ARM and */
+/*                              RISC-V ports: no validation at all)         */
+/*                                                                          */
+/* lz0dec_tiny_z80 clobbers AF, BC, DE, HL, IX and IY (it holds out_pos);   */
+/* lz0dec_ultra_tiny_z80 clobbers AF, BC, DE, HL and IX and preserves IY.   */
+/* Both preserve the shadow registers and IFF1/IFF2, and return CF = 0 with */
+/* DE = out_end on success.  Stack: a 6-byte frame, 14 bytes peak (tiny)    */
+/* and a 2-byte frame, 10 bytes peak (ultra_tiny); every failure path of    */
+/* the tiny decoder unwinds with a single `ld sp,ix`.  The measured sizes   */
+/* are 338 B and 200 B, checked by `make test_z80`.                         */
+/* ======================================================================== */
 
 #ifdef __cplusplus
 }

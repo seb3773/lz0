@@ -48,10 +48,11 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  min        : Minimal C decoder (lz0dec_min), no heap\n");
 #if ((defined(__ELF__) || defined(_WIN32) || defined(__APPLE__)) && (defined(__x86_64__) || defined(_M_X64))) || \
     ((defined(__ELF__) || defined(__APPLE__)) && (defined(__aarch64__) || defined(_M_ARM64)) && !defined(_WIN32)) || \
-    (defined(__ELF__) && defined(__riscv) && (__riscv_xlen == 64 || __riscv_xlen == 32) && !defined(_WIN32))
+    (defined(__ELF__) && defined(__riscv) && (__riscv_xlen == 64 || __riscv_xlen == 32) && !defined(_WIN32)) || \
+    (defined(__ELF__) && defined(__arm__) && !defined(__aarch64__) && !defined(_WIN32))
     fprintf(stderr, "  ultra_tiny : Extreme-size (143-224 B) unchecked trusted-stream ASM decoder\n");
-    fprintf(stderr, "  tiny       : Tiny (288-376 B) table-free ASM decoder (full checks)\n");
-#if !(defined(__riscv) && __riscv_xlen == 32)
+    fprintf(stderr, "  tiny       : Tiny (248-376 B) table-free ASM decoder (full checks)\n");
+#if !(defined(__riscv) && __riscv_xlen == 32) && !(defined(__arm__) && !defined(__aarch64__))
     fprintf(stderr, "  compact    : Compact table-free ASM decoder\n");
     fprintf(stderr, "  fast       : High-throughput ASM decoder\n");
 #endif
@@ -98,10 +99,11 @@ static int run_benchmark(const char *path, const unsigned char *pay, size_t psz,
         { "min",     "C minimal (lz0dec_min)",            lz0dec_min },
 #if ((defined(__ELF__) || defined(_WIN32) || defined(__APPLE__)) && (defined(__x86_64__) || defined(_M_X64))) || \
     ((defined(__ELF__) || defined(__APPLE__)) && (defined(__aarch64__) || defined(_M_ARM64)) && !defined(_WIN32)) || \
-    (defined(__ELF__) && defined(__riscv) && (__riscv_xlen == 64 || __riscv_xlen == 32) && !defined(_WIN32))
+    (defined(__ELF__) && defined(__riscv) && (__riscv_xlen == 64 || __riscv_xlen == 32) && !defined(_WIN32)) || \
+    (defined(__ELF__) && defined(__arm__) && !defined(__aarch64__) && !defined(_WIN32))
         { "ultra_tiny", "ASM Ultra-Tiny (lz0dec_ultra_tiny)", ultra_tiny_adapter },
         { "tiny",       "ASM Tiny (lz0dec_tiny)",             lz0dec_tiny },
-#if !(defined(__riscv) && __riscv_xlen == 32)
+#if !(defined(__riscv) && __riscv_xlen == 32) && !(defined(__arm__) && !defined(__aarch64__))
         { "compact",    "ASM Compact (lz0dec_compact)",       lz0dec_compact },
         { "fast",       "ASM FAST (lz0dec_fast)",             lz0dec_fast },
 #endif

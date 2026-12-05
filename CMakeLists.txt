@@ -65,6 +65,11 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^riscv32")
         lz0/lz0dec_tiny_riscv32.S
         lz0/lz0dec_ultra_tiny_riscv32.S
     )
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+    list(APPEND LZ0DEC_SRCS
+        lz0/lz0dec_tiny_armv6m.S
+        lz0/lz0dec_ultra_tiny_armv6m.S
+    )
 endif()
 
 add_library(lz0dec STATIC ${LZ0DEC_SRCS})
