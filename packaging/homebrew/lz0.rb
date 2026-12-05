@@ -6,12 +6,8 @@ class Lz0 < Formula
   license "MIT"
   head "https://github.com/seb3773/lz0.git", branch: "main"
 
-  depends_on "cmake" => :build
-
   def install
-    system "cmake", "-S", ".", "-B", "build", *std_cmake_args
-    system "cmake", "--build", "build"
-    system "cmake", "--install", "build"
+    system "make", "install", "PREFIX=#{prefix}", "CC=#{ENV.cc}"
   end
 
   test do
