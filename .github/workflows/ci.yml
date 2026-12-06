@@ -108,7 +108,11 @@ jobs:
         run: |
           cargo publish --manifest-path rust/lz0-dec/Cargo.toml --dry-run
           cargo publish --manifest-path rust/lz0-sys/Cargo.toml --dry-run
-          cargo package --manifest-path rust/lz0/Cargo.toml --no-verify
+          if cargo search --limit 1 lz0-sys | grep -q '^lz0-sys = '; then
+            cargo publish --manifest-path rust/lz0/Cargo.toml --dry-run
+          else
+            cargo package --manifest-path rust/lz0/Cargo.toml --list
+          fi
 
   go-pure:
     name: 'Go Pure Decoder (CGO_ENABLED=0, Race & Fuzz)'
