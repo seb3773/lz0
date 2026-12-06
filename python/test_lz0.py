@@ -167,7 +167,7 @@ class Lz0PythonTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             lz0_path = Path(tmp) / "fields.lz0"
             for level in ("-1", "-6", "-9"):
-                subprocess.run([str(cli_bin), "c", level, str(corpus_file), str(lz0_path)], check=True, stdout=subprocess.DEVNULL)
+                subprocess.run([str(cli_bin), "c", "-f", level, str(corpus_file), str(lz0_path)], check=True, stdout=subprocess.DEVNULL)
                 self.assertEqual(lz0.decode(lz0_path.read_bytes()), raw_bytes)
 
 

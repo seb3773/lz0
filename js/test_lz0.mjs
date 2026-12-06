@@ -147,7 +147,7 @@ test("differential parity with C CLI across levels -1, -6, -9", { skip: false },
     const expected = new Uint8Array(readFileSync(corpus));
     const lz0File = join(tmp, "fields.lz0");
     for (const lvl of ["-1", "-6", "-9"]) {
-      execFileSync(join(REPO, "bin", "lz0"), ["c", lvl, corpus, lz0File], { stdio: "ignore" });
+      execFileSync(join(REPO, "bin", "lz0"), ["c", "-f", lvl, corpus, lz0File], { stdio: "ignore" });
       const cont = new Uint8Array(readFileSync(lz0File));
       const out = new Uint8Array(containerUncompressedSize(cont));
       assert.equal(decodeContainer(cont, out), expected.length);

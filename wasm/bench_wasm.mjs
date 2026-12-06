@@ -49,7 +49,7 @@ try {
     for (const level of [1, 6, 9]) {
       const wasmPkg = codec.encode(raw, { level, container: true });
       const cliOut = join(tmpDir, "cli.lz0");
-      execFileSync("./bin/lz0", ["c", `-${level}`, path, cliOut], { stdio: "ignore" });
+      execFileSync("./bin/lz0", ["c", "-f", `-${level}`, path, cliOut], { stdio: "ignore" });
       const nativePkg = new Uint8Array(readFileSync(cliOut));
       assert.deepEqual(wasmPkg, nativePkg, `WASM != native C CLI on ${path} L${level}`);
 

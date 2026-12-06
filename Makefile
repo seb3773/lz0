@@ -245,14 +245,26 @@ dist_macos: bin/lz0 bin/lz0dec
 dist: dist_linux dist_arm64 dist_riscv64 dist_windows
 
 cli: bin/lz0 bin/lz0dec
+	rm -f /tmp/lz0_cli.lz0 /tmp/lz0_cli.out /tmp/lz0_cli.raw /tmp/lz0_cli.h /tmp/lz0_cli_hdr.c /tmp/lz0_cli_hdr
 	./bin/lz0 c tests/vectors/literals.bin /tmp/lz0_cli.lz0
+	if ./bin/lz0 c -q tests/vectors/literals.bin /tmp/lz0_cli.lz0; then exit 1; fi
+	./bin/lz0 c -f -k tests/vectors/literals.bin /tmp/lz0_cli.lz0
+	./bin/lz0 -i /tmp/lz0_cli.lz0
+	./bin/lz0 -t /tmp/lz0_cli.lz0
 	./bin/lz0 d /tmp/lz0_cli.lz0 /tmp/lz0_cli.out
 	cmp tests/vectors/literals.bin /tmp/lz0_cli.out
 	./bin/lz0dec -e tiny /tmp/lz0_cli.lz0 /tmp/lz0_cli.out
 	cmp tests/vectors/literals.bin /tmp/lz0_cli.out
 	./bin/lz0dec -e ultra_tiny /tmp/lz0_cli.lz0 /tmp/lz0_cli.out
 	cmp tests/vectors/literals.bin /tmp/lz0_cli.out
-	rm -f /tmp/lz0_cli.lz0 /tmp/lz0_cli.out
+	./bin/lz0 c --raw -9 bench/corpus/fields.c /tmp/lz0_cli.raw
+	./bin/lz0 -t --raw -q /tmp/lz0_cli.raw
+	./bin/lz0 d --raw -f /tmp/lz0_cli.raw /tmp/lz0_cli.out
+	cmp bench/corpus/fields.c /tmp/lz0_cli.out
+	./bin/lz0 c --raw --c-header --name=test_embed_blob tests/vectors/mixed.bin /tmp/lz0_cli.h
+	printf '#include <string.h>\n#define LZ0DEC_IMPLEMENTATION\n#include "lz0dec_min.h"\n#include "/tmp/lz0_cli.h"\nint main(void){unsigned char out[TEST_EMBED_BLOB_UNCOMPRESSED_SIZE]; int n=lz0dec_min(test_embed_blob,(int)TEST_EMBED_BLOB_COMPRESSED_SIZE,out,(int)sizeof(out)); return n==(int)TEST_EMBED_BLOB_UNCOMPRESSED_SIZE ? 0 : 1;}\n' > /tmp/lz0_cli_hdr.c
+	$(CC) $(CFLAGS) /tmp/lz0_cli_hdr.c -o /tmp/lz0_cli_hdr && /tmp/lz0_cli_hdr
+	rm -f /tmp/lz0_cli.lz0 /tmp/lz0_cli.out /tmp/lz0_cli.raw /tmp/lz0_cli.h /tmp/lz0_cli_hdr.c /tmp/lz0_cli_hdr
 
 tests/test_vectors: tests/test_vectors.c $(LZ0_SRC) $(LZ0DEC_SRC)
 	$(CC) $(CFLAGS) -o $@ tests/test_vectors.c $(LZ0_SRC) $(LZ0DEC_SRC)
@@ -385,8 +397,8 @@ sanitize:
 	@echo "All tests passed cleanly under ASan + UBSan."
 
 valgrind: bin/lz0
-	valgrind --leak-check=full --error-exitcode=1 ./bin/lz0 c README.md /tmp/lz0_vg.lz0
-	valgrind --leak-check=full --error-exitcode=1 ./bin/lz0 d /tmp/lz0_vg.lz0 /tmp/lz0_vg.out
+	valgrind --leak-check=full --error-exitcode=1 ./bin/lz0 c -f README.md /tmp/lz0_vg.lz0
+	valgrind --leak-check=full --error-exitcode=1 ./bin/lz0 d -f /tmp/lz0_vg.lz0 /tmp/lz0_vg.out
 	cmp README.md /tmp/lz0_vg.out
 	rm -f /tmp/lz0_vg.lz0 /tmp/lz0_vg.out
 	@echo "Valgrind: zero leaks detected."
@@ -482,7 +494,7 @@ test_riscv32: bin/lz0 tests/test_rv32.c $(RISCV32_DEC_SRC)
 	$(RISCV32_LLD) -m elf32lriscv -static tests/.rv32_obj/*.o -o tests/test_rv32_elf
 	rm -rf tests/.rv32_obj
 	$(RISCV32_EMU) ./tests/test_rv32_elf < /dev/null
-	$(PYTHON) -c 'import struct,subprocess,tempfile,os,sys; files=["bench/corpus/fields.c","bench/corpus/grammar.lsp","bench/corpus/xargs.1","bench/corpus/cp.html","bench/corpus/sum","bench/corpus/alice29.txt","bench/corpus/lz0_win64.exe"]; exec("with tempfile.TemporaryDirectory() as d:\n p=os.path.join(d,\"c.lz0\")\n for f in files:\n  o=open(f,\"rb\").read()\n  for l in (1,6,9):\n   subprocess.run([\"./bin/lz0\",\"c\",f\"-{l}\",f,p],check=True,stdout=subprocess.DEVNULL)\n   r=open(p,\"rb\").read()[8:]\n   sys.stdout.buffer.write(struct.pack(\"<II\",len(r),len(o))+r+o)")' | $(RISCV32_EMU) ./tests/test_rv32_elf
+	$(PYTHON) -c 'import struct,subprocess,tempfile,os,sys; files=["bench/corpus/fields.c","bench/corpus/grammar.lsp","bench/corpus/xargs.1","bench/corpus/cp.html","bench/corpus/sum","bench/corpus/alice29.txt","bench/corpus/lz0_win64.exe"]; exec("with tempfile.TemporaryDirectory() as d:\n p=os.path.join(d,\"c.lz0\")\n for f in files:\n  o=open(f,\"rb\").read()\n  for l in (1,6,9):\n   subprocess.run([\"./bin/lz0\",\"c\",\"-f\",f\"-{l}\",f,p],check=True,stdout=subprocess.DEVNULL)\n   r=open(p,\"rb\").read()[8:]\n   sys.stdout.buffer.write(struct.pack(\"<II\",len(r),len(o))+r+o)")' | $(RISCV32_EMU) ./tests/test_rv32_elf
 	@echo "All RISC-V 32 (RV32IC) tests passed cleanly under QEMU!"
 
 riscv32: test_riscv32
@@ -533,7 +545,7 @@ test_armv6m: bin/lz0 tests/test_armv6m.c $(ARM32_DEC_SRC)
 	@size tests/.armv6m_obj/tiny.o tests/.armv6m_obj/utiny.o || true
 	rm -rf tests/.armv6m_obj
 	$(ARM32_EMU) ./tests/test_armv6m_elf < /dev/null
-	$(PYTHON) -c 'import struct,subprocess,tempfile,os,sys; files=["bench/corpus/fields.c","bench/corpus/grammar.lsp","bench/corpus/xargs.1","bench/corpus/cp.html","bench/corpus/sum","bench/corpus/alice29.txt","bench/corpus/lz0_win64.exe"]; exec("with tempfile.TemporaryDirectory() as d:\n p=os.path.join(d,\"c.lz0\")\n for f in files:\n  o=open(f,\"rb\").read()\n  for l in (1,6,9):\n   subprocess.run([\"./bin/lz0\",\"c\",f\"-{l}\",f,p],check=True,stdout=subprocess.DEVNULL)\n   r=open(p,\"rb\").read()[8:]\n   sys.stdout.buffer.write(struct.pack(\"<II\",len(r),len(o))+r+o)")' | $(ARM32_EMU) ./tests/test_armv6m_elf
+	$(PYTHON) -c 'import struct,subprocess,tempfile,os,sys; files=["bench/corpus/fields.c","bench/corpus/grammar.lsp","bench/corpus/xargs.1","bench/corpus/cp.html","bench/corpus/sum","bench/corpus/alice29.txt","bench/corpus/lz0_win64.exe"]; exec("with tempfile.TemporaryDirectory() as d:\n p=os.path.join(d,\"c.lz0\")\n for f in files:\n  o=open(f,\"rb\").read()\n  for l in (1,6,9):\n   subprocess.run([\"./bin/lz0\",\"c\",\"-f\",f\"-{l}\",f,p],check=True,stdout=subprocess.DEVNULL)\n   r=open(p,\"rb\").read()[8:]\n   sys.stdout.buffer.write(struct.pack(\"<II\",len(r),len(o))+r+o)")' | $(ARM32_EMU) ./tests/test_armv6m_elf
 	@echo "All ARMv6-M (Cortex-M0+) tests passed cleanly under QEMU!"
 
 armv6m: test_armv6m
@@ -559,7 +571,7 @@ test_windows: windows
 	$(RUN_WIN) ./tests/test_window.exe
 	$(MINGW_CC) $(CFLAGS) -pthread -static -o tests/test_threadsafe.exe tests/test_threadsafe.c $(LZ0_SRC) $(WIN_DEC_SRC)
 	$(RUN_WIN) ./tests/test_threadsafe.exe
-	$(RUN_WIN) ./bin/lz0.exe c tests/vectors/literals.bin build_win_cli.lz0
+	$(RUN_WIN) ./bin/lz0.exe c -f tests/vectors/literals.bin build_win_cli.lz0
 	$(RUN_WIN) ./bin/lz0dec.exe -e fast build_win_cli.lz0 build_win_cli.out
 	cmp tests/vectors/literals.bin build_win_cli.out
 	$(RUN_WIN) ./bin/lz0dec.exe -e tiny build_win_cli.lz0 build_win_cli.out
