@@ -133,11 +133,11 @@ typedef struct {
     unsigned char *p;
 } gbuf_t;
 
-static gbuf_t galloc(size_t n) {
+static gbuf_t galloc_ex(size_t n, int lead) {
     gbuf_t g;
+    if (n == 0)
+        n = 1;
     size_t body = ((n + PG_SIZE - 1u) / PG_SIZE) * PG_SIZE;
-    if (body == 0)
-        body = PG_SIZE;
     g.maplen = body + PG_SIZE;
     int32_t ptr = rv32_sys6(222 /* mmap2 */, 0, (int32_t)g.maplen, PROT_RW,
                             MAP_PRIVATE_ANON, -1, 0);
@@ -146,14 +146,18 @@ static gbuf_t galloc(size_t n) {
         rv32_sys6(93, 2, 0, 0, 0, 0, 0);
     }
     g.map = (unsigned char *)(uintptr_t)ptr;
-    if (rv32_sys6(226 /* mprotect */, (int32_t)(uintptr_t)(g.map + body),
+    unsigned char *guard = lead ? g.map : g.map + body;
+    if (rv32_sys6(226 /* mprotect */, (int32_t)(uintptr_t)guard,
                   (int32_t)PG_SIZE, PROT_NONE, 0, 0, 0) != 0) {
         rv32_write_str("mprotect failed\n");
         rv32_sys6(93, 2, 0, 0, 0, 0, 0);
     }
-    g.p = g.map + body - n;
+    g.p = lead ? g.map + PG_SIZE : g.map + body - n;
     return g;
 }
+
+static gbuf_t galloc(size_t n) { return galloc_ex(n, 0); }
+static gbuf_t galloc_lead(size_t n) { return galloc_ex(n, 1); }
 
 static void gfree(gbuf_t g) {
     rv32_sys6(215 /* munmap */, (int32_t)(uintptr_t)g.map, (int32_t)g.maplen, 0, 0, 0, 0);
@@ -210,6 +214,16 @@ static void check_diff(const char *tag, const unsigned char *src, int in_n,
         }
         gfree(uout);
     }
+
+    gbuf_t lead = galloc_lead((size_t)(out_max > 0 ? out_max : 0));
+    int rl = lz0dec_tiny_riscv32(in.p, in_n, lead.p, out_max);
+    if (rl != rt || (rt > 0 && !eq(lead.p, out.p, (size_t)rt))) {
+        rv32_write_str("FAIL tiny backread ");
+        rv32_write_str(tag);
+        rv32_write_str("\n");
+        fails++;
+    }
+    gfree(lead);
 
     gfree(out);
     gfree(ref);
@@ -288,6 +302,55 @@ static void check_vector_full(const char *name, const unsigned char *raw, int ra
     }
 }
 
+static uint32_t rnd(uint32_t *s) {
+    uint32_t x = *s;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    *s = x;
+    return x;
+}
+
+static void fuzz_stage(void) {
+    static const unsigned char *const seeds[] = {
+        V_ONEBYTE_RAW, V_EOF_LIT_RAW, V_LIT_RAW, V_OVERLAP_RAW,
+        V_MATCHLAST_RAW, V_MATCHNEW_RAW, V_MIXED_RAW
+    };
+    static const int seed_len[] = {
+        (int)sizeof(V_ONEBYTE_RAW), (int)sizeof(V_EOF_LIT_RAW),
+        (int)sizeof(V_LIT_RAW), (int)sizeof(V_OVERLAP_RAW),
+        (int)sizeof(V_MATCHLAST_RAW), (int)sizeof(V_MATCHNEW_RAW),
+        (int)sizeof(V_MIXED_RAW)
+    };
+    static const unsigned char pat[8] = {0x00, 0xff, 0xaa, 0x55, 0x80, 0x01, 0xfe, 0x60};
+    static uint32_t rng = 0x9e3779b9u;
+    unsigned char buf[128];
+
+    for (int it = 0; it < 20000; it++) {
+        uint32_t r = rnd(&rng);
+        int n;
+        if ((r & 3u) != 3u) {
+            n = 1 + (int)(rnd(&rng) % 48u);
+            for (int i = 0; i < n; i++) {
+                uint32_t v = rnd(&rng);
+                buf[i] = pat[(v >> 8) & 7u];
+                if ((v & 3u) != 0u)
+                    buf[i] ^= (unsigned char)(1u << ((v >> 16) & 7u));
+            }
+        } else {
+            int s = (int)(rnd(&rng) % 7u);
+            n = seed_len[s];
+            cpy(buf, seeds[s], (size_t)n);
+            int flips = 1 + (int)(rnd(&rng) % 3u);
+            for (int f = 0; f < flips; f++)
+                buf[rnd(&rng) % (uint32_t)n] ^= (unsigned char)(1u << (rnd(&rng) & 7u));
+            if ((rnd(&rng) & 3u) == 0u)
+                n = 1 + (int)(rnd(&rng) % (uint32_t)n);
+        }
+        check_diff("fuzz", buf, n, 1 + (int)(rnd(&rng) % 96u), 0);
+    }
+}
+
 int main_c(void) {
     for (int i = 0; i < 64; i++)
         V_MATCHLAST_ORG[i] = 'q';
@@ -306,14 +369,28 @@ int main_c(void) {
         fails++;
     }
 
-    /* 2. Malicious 32-bit MatchNew msb << 8 overflow test:
-     * Literal "a" (1 byte) -> bit 1 (new_loop) -> bit 1 (MatchNew) ->
-     * Elias1 with 24 zero/one pairs -> msb = 2^24 + ... -> triggers srli 24 guard. */
+    /* 2. Malicious 32-bit (msb << 8) - lsb and Elias overflow vectors */
     static const unsigned char msb_wrap_stream[] = {
-        0x80 | ('a' >> 1), (unsigned char)(('a' << 7) | 0x60),
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00
+        0xea, 0x61, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0x99, 0xff, 0x00
+    };
+    static const unsigned char lit_len_overflow[] = {
+        0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x60
+    };
+    static const unsigned char msb_overflow[] = {
+        0xea, 0x61, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xac, 0xff
+    };
+    static const unsigned char len3_long_overflow[] = {
+        0xfe, 0x61, 0xff, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xc0
+    };
+    static const unsigned char len_add_overflow[] = {
+        0xfe, 0x61, 0xff, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xad,
+        0x62, 0x80
     };
     check_diff("msb_wrap", msb_wrap_stream, (int)sizeof(msb_wrap_stream), 64, 0);
+    check_diff("lit_len_ovf", lit_len_overflow, (int)sizeof(lit_len_overflow), 64, 0);
+    check_diff("msb_ovf", msb_overflow, (int)sizeof(msb_overflow), 64, 0);
+    check_diff("len3_long_ovf", len3_long_overflow, (int)sizeof(len3_long_overflow), 64, 0);
+    check_diff("len_add_ovf", len_add_overflow, (int)sizeof(len_add_overflow), 64, 0);
 
     /* 3. Built-in golden vectors */
     check_vector_full("onebyte", V_ONEBYTE_RAW, sizeof(V_ONEBYTE_RAW), 1, V_ONEBYTE_ORG);
@@ -372,6 +449,9 @@ int main_c(void) {
         checks++;
         stdin_frames++;
     }
+
+    /* 5. Random differential fuzzing. */
+    fuzz_stage();
 
     if (fails == 0) {
         rv32_write_str("PASS test_rv32: ");
