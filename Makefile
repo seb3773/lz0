@@ -588,7 +588,7 @@ clean:
 
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 RUST_LDLIBS := $(if $(filter Darwin,$(UNAME_S)),-lm,-lpthread -ldl -lm)
-RUST_SRC = rust/Cargo.toml rust/lz0-dec/Cargo.toml rust/lz0-dec-ffi/Cargo.toml $(wildcard rust/lz0-dec/src/*.rs) $(wildcard rust/lz0-dec-ffi/src/*.rs)
+RUST_SRC = rust/Cargo.toml rust/lz0-dec/Cargo.toml rust/lz0-dec-ffi/Cargo.toml rust/lz0-sys/Cargo.toml rust/lz0/Cargo.toml $(wildcard rust/lz0-dec/src/*.rs) $(wildcard rust/lz0-dec-ffi/src/*.rs) $(wildcard rust/lz0-sys/src/*.rs) rust/lz0-sys/build.rs $(wildcard rust/lz0-sys/csrc/*) $(wildcard rust/lz0/src/*.rs)
 
 rust/target/release/liblz0_dec_ffi.a: $(RUST_SRC)
 	PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) build --manifest-path rust/Cargo.toml -p lz0-dec-ffi --release
@@ -597,8 +597,11 @@ tests/test_guard_rust: tests/test_guard_rust.c $(LZ0_SRC) lz0/lz0dec_ref.c rust/
 	$(CC) $(CFLAGS) -o $@ tests/test_guard_rust.c $(LZ0_SRC) lz0/lz0dec_ref.c rust/target/release/liblz0_dec_ffi.a $(RUST_LDLIBS)
 
 test_rust: tests/test_guard_rust
+	for f in rust/lz0-sys/csrc/*; do cmp -s "$$f" "lz0/$$(basename "$$f")" || { echo "error: $$f differs from lz0/$$(basename "$$f")"; exit 1; }; done
 	PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) test --manifest-path rust/Cargo.toml -p lz0-dec --no-default-features
 	PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) test --manifest-path rust/Cargo.toml -p lz0-dec --all-features
+	PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) test --manifest-path rust/Cargo.toml -p lz0 --no-default-features
+	PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) test --manifest-path rust/Cargo.toml -p lz0 --all-features
 	./tests/test_guard_rust
 
 bench/lz0_bench_dec_rust: bench/bench_dec_rust.c $(LZ0_SRC) $(LZ0DEC_SRC) rust/target/release/liblz0_dec_ffi.a

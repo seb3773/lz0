@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["lz0-dec", "lz0-dec-ffi"]
+members = ["lz0-dec", "lz0-dec-ffi", "lz0-sys", "lz0"]
 
 [profile.release]
 opt-level = 3

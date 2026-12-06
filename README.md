@@ -27,7 +27,7 @@ make lz0                             # builds bin/lz0 and bin/lz0dec
 
 ### Install via Package Managers
 - **Homebrew**: `brew tap seb3773/tap && brew install lz0`
-- **Rust (`crates.io`, `#![no_std]`)**: `lz0-dec = "0.9"`
+- **Rust (`crates.io`)**: `lz0-dec = "0.9"` (`#![no_std]` decoder) / `lz0 = "0.9"` (encoder + decoder)
 - **npm (JS + WASM codec)**: `npm install @seb3773/lz0`
 - **PyPI (decoder + inspector)**: `pip install lz0-dec`
 - **Go (`CGO_ENABLED=0`)**: `go get github.com/seb3773/lz0/go@main`

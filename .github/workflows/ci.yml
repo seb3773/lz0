@@ -74,7 +74,7 @@ jobs:
           fi
 
   rust-nostd:
-    name: 'Rust #![no_std] (Safe & Fast, Bare-Metal, PROT_NONE)'
+    name: 'Rust (lz0-dec #![no_std], lz0-sys & lz0)'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -90,6 +90,9 @@ jobs:
           cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --all-features -- -D warnings
           cargo test --manifest-path rust/Cargo.toml -p lz0-dec --no-default-features
           cargo test --manifest-path rust/Cargo.toml -p lz0-dec --all-features
+          cargo test --manifest-path rust/Cargo.toml -p lz0 --no-default-features
+          cargo test --manifest-path rust/Cargo.toml -p lz0 --all-features
+          RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path rust/Cargo.toml -p lz0-dec -p lz0-sys -p lz0 --all-features --no-deps
 
       - name: Verify bare-metal #![no_std] compilation
         run: |
@@ -102,7 +105,10 @@ jobs:
         run: make test_rust
 
       - name: Verify Rust crate packaging (crates.io dry-run)
-        run: cargo publish --manifest-path rust/lz0-dec/Cargo.toml --dry-run
+        run: |
+          cargo publish --manifest-path rust/lz0-dec/Cargo.toml --dry-run
+          cargo publish --manifest-path rust/lz0-sys/Cargo.toml --dry-run
+          cargo package --manifest-path rust/lz0/Cargo.toml --no-verify
 
   go-pure:
     name: 'Go Pure Decoder (CGO_ENABLED=0, Race & Fuzz)'

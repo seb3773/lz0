@@ -42,28 +42,37 @@ brew install lz0
 
 ---
 
-## Rust (`crates.io` — `lz0-dec`)
+## Rust (`crates.io` — `lz0` & `lz0-dec`)
 
-Zero-allocation, zero-dependency `#![no_std]` decoder ([rust/lz0-dec](../rust/lz0-dec)):
+Two crates cover both full host compression and `#![no_std]` decompression:
+
+1. **`lz0-dec`** ([rust/lz0-dec](../rust/lz0-dec)): zero-allocation, zero-dependency `#![no_std]` decoder (`#![forbid(unsafe_code)]` by default, optional `fast` feature).
+2. **`lz0`** + **`lz0-sys`** ([rust/lz0](../rust/lz0), [rust/lz0-sys](../rust/lz0-sys)): safe full codec (C/SIMD encoder compiled via `cc` + `lz0-dec` decompression, ideal for host tools or compressing assets in `build.rs`).
 
 ```toml
+# Decoder only (bare-metal / #![no_std] friendly):
 [dependencies]
 lz0-dec = "0.9"
-# Optional high-throughput unsafe hot loop:
 # lz0-dec = { version = "0.9", features = ["fast"] }
+
+# Full encoder + decoder (requires C compiler via cc):
+# lz0 = "0.9"
 ```
 
 ```rust
-use lz0_dec::{container_uncompressed_size, decode, decode_container};
+// Full encode + decode (`lz0`):
+let compressed = lz0::compress(data, 6)?;
+let restored = lz0::decompress(&compressed)?;
 
+// Zero-alloc #![no_std] decode (`lz0-dec`):
+use lz0_dec::{container_uncompressed_size, decode_container};
 let expected = container_uncompressed_size(container)?;
 let mut out = vec![0u8; expected];
 let written = decode_container(container, &mut out)?;
 ```
 
 ```bash
-cargo test --manifest-path rust/Cargo.toml -p lz0-dec --no-default-features
-cargo test --manifest-path rust/Cargo.toml -p lz0-dec --all-features
+cargo test --manifest-path rust/Cargo.toml --workspace --all-features
 make test_rust
 ```
 
