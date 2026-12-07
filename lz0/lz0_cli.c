@@ -28,8 +28,6 @@
 #endif
 #endif
 
-#define LZ0_DEFAULT_RAW_MAX_OUT (64u * 1024u * 1024u)
-
 typedef struct {
     int level;
     int raw;
@@ -39,7 +37,16 @@ typedef struct {
     int quiet;
     const char *sym_name;
     size_t max_out;
+    int max_out_set;
 } cli_opts;
+
+static size_t opt_raw_max_out(const cli_opts *opt) {
+    return opt->max_out_set ? opt->max_out : LZ0_DEFAULT_RAW_MAX_OUT;
+}
+
+static size_t opt_cont_max_out(const cli_opts *opt) {
+    return opt->max_out_set ? opt->max_out : LZ0_DEFAULT_CONT_MAX_OUT;
+}
 
 static void print_usage(const char *prog) {
     fprintf(stderr, "LZ0 Compressor CLI v%s\n\n", LZ0_VERSION);
@@ -55,7 +62,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  --raw             Raw LZ0 v0.1 bitstream (omit/skip 8-byte LZ01 header)\n");
     fprintf(stderr, "  --c-header        Emit a self-contained C header (alias: --embed)\n");
     fprintf(stderr, "  --name <ident>    C symbol base name for --c-header\n");
-    fprintf(stderr, "  --max-out <bytes> Max output cap for raw decode/-t (suffix K/M/G allowed)\n");
+    fprintf(stderr, "  --max-out <bytes> Max decode cap (default: 512M container, 64M --raw; K/M/G)\n");
     fprintf(stderr, "  -f, --force       Overwrite existing output file or write binary to TTY\n");
     fprintf(stderr, "  -k, --keep        Keep input file (default; accepted for CLI parity)\n");
     fprintf(stderr, "  -q, --quiet       Suppress informational messages and non-fatal notices\n");
@@ -84,30 +91,6 @@ static int check_out_target(const char *out_path, const cli_opts *opt, int binar
             fprintf(stderr, "lz0: '%s' already exists (use -f to overwrite)\n", out_path);
         return -1;
     }
-    return 0;
-}
-
-static int parse_size_arg(const char *s, size_t *out_sz) {
-    if (!s || !*s)
-        return -1;
-    char *end = NULL;
-    unsigned long long val = strtoull(s, &end, 10);
-    if (end == s || val == 0)
-        return -1;
-    unsigned long long mul = 1;
-    if (*end != '\0') {
-        if (end[1] != '\0')
-            return -1;
-        switch (*end) {
-        case 'k': case 'K': mul = 1024ULL; break;
-        case 'm': case 'M': mul = 1024ULL * 1024ULL; break;
-        case 'g': case 'G': mul = 1024ULL * 1024ULL * 1024ULL; break;
-        default: return -1;
-        }
-    }
-    if (val > (unsigned long long)SIZE_MAX / mul)
-        return -1;
-    *out_sz = (size_t)(val * mul);
     return 0;
 }
 
@@ -294,7 +277,7 @@ static int cmd_d(const char *in_path, const char *out_path, const cli_opts *opt)
     if (opt->raw) {
         unsigned char *out = NULL;
         size_t out_sz = 0;
-        if (decompress_raw_auto(cont, n, opt->max_out, &out, &out_sz) != 0) {
+        if (decompress_raw_auto(cont, n, opt_raw_max_out(opt), &out, &out_sz) != 0) {
             if (!opt->quiet)
                 fprintf(stderr, "lz0: raw decompress failed (increase --max-out or corrupt stream)\n");
             free(cont);
@@ -323,6 +306,14 @@ static int cmd_d(const char *in_path, const char *out_path, const cli_opts *opt)
             fprintf(stderr, "lz0: failed to write %s\n", out_path);
         free(cont);
         return rc;
+    }
+    size_t max_out = opt_cont_max_out(opt);
+    if ((uint64_t)sz > (uint64_t)max_out) {
+        if (!opt->quiet)
+            fprintf(stderr, "lz0: uncompressed size (%u B) exceeds --max-out (%zu B)\n",
+                    sz, max_out);
+        free(cont);
+        return 1;
     }
     unsigned char *out = (unsigned char *)malloc(sz);
     if (!out) {
@@ -360,7 +351,7 @@ static int cmd_test_one(const char *in_path, const cli_opts *opt) {
     if (opt->raw) {
         unsigned char *out = NULL;
         size_t out_sz = 0;
-        if (decompress_raw_auto(cont, n, opt->max_out, &out, &out_sz) != 0) {
+        if (decompress_raw_auto(cont, n, opt_raw_max_out(opt), &out, &out_sz) != 0) {
             if (!opt->quiet)
                 fprintf(stderr, "lz0: %s: FAIL (corrupt raw stream or --max-out exceeded)\n", in_path);
             free(cont);
@@ -385,6 +376,14 @@ static int cmd_test_one(const char *in_path, const cli_opts *opt) {
             printf("%s: OK (8 -> 0 B)\n", in_path);
         free(cont);
         return 0;
+    }
+    size_t max_out = opt_cont_max_out(opt);
+    if ((uint64_t)sz > (uint64_t)max_out) {
+        if (!opt->quiet)
+            fprintf(stderr, "lz0: %s: FAIL (uncompressed size %u B exceeds --max-out %zu B)\n",
+                    in_path, sz, max_out);
+        free(cont);
+        return 1;
     }
     unsigned char *out = (unsigned char *)malloc(sz);
     if (!out) {
@@ -484,20 +483,22 @@ static int parse_flag(int argc, char **argv, int *idx, cli_opts *opt) {
         return 1;
     }
     if (!strcmp(a, "--max-out")) {
-        if (*idx + 1 >= argc || parse_size_arg(argv[*idx + 1], &opt->max_out) != 0) {
+        if (*idx + 1 >= argc || lz0_cli_parse_size(argv[*idx + 1], &opt->max_out) != 0) {
             if (!opt->quiet)
                 fprintf(stderr, "lz0: invalid --max-out size\n");
             return -1;
         }
+        opt->max_out_set = 1;
         (*idx)++;
         return 1;
     }
     if (!strncmp(a, "--max-out=", 10)) {
-        if (parse_size_arg(a + 10, &opt->max_out) != 0) {
+        if (lz0_cli_parse_size(a + 10, &opt->max_out) != 0) {
             if (!opt->quiet)
                 fprintf(stderr, "lz0: invalid --max-out size\n");
             return -1;
         }
+        opt->max_out_set = 1;
         return 1;
     }
     return 0;
@@ -541,7 +542,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    cli_opts opt = { 6, 0, 0, 0, 1, 0, NULL, LZ0_DEFAULT_RAW_MAX_OUT };
+    cli_opts opt = { 6, 0, 0, 0, 1, 0, NULL, LZ0_DEFAULT_CONT_MAX_OUT, 0 };
     const char **pos = (const char **)malloc((size_t)argc * sizeof(char *));
     if (!pos)
         return 1;

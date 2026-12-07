@@ -1,10 +1,39 @@
 #ifndef LZ0_STDIO_H
 #define LZ0_STDIO_H
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+
+#define LZ0_DEFAULT_RAW_MAX_OUT  ((size_t)64u * 1024u * 1024u)
+#define LZ0_DEFAULT_CONT_MAX_OUT ((size_t)512u * 1024u * 1024u)
+
+static inline int lz0_cli_parse_size(const char *s, size_t *out_sz) {
+    if (!s || s[0] < '0' || s[0] > '9')
+        return -1;
+    errno = 0;
+    char *end = NULL;
+    unsigned long long val = strtoull(s, &end, 10);
+    if (errno == ERANGE || end == s || val == 0)
+        return -1;
+    unsigned long long mul = 1;
+    if (*end != '\0') {
+        if (end[1] != '\0')
+            return -1;
+        switch (*end) {
+        case 'k': case 'K': mul = 1024ULL; break;
+        case 'm': case 'M': mul = 1024ULL * 1024ULL; break;
+        case 'g': case 'G': mul = 1024ULL * 1024ULL * 1024ULL; break;
+        default: return -1;
+        }
+    }
+    if (val > (unsigned long long)SIZE_MAX / mul)
+        return -1;
+    *out_sz = (size_t)(val * mul);
+    return 0;
+}
 
 #if defined(_WIN32)
 #include <fcntl.h>

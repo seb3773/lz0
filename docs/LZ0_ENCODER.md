@@ -1,6 +1,6 @@
 # LZ0 encoder
 
-Version: 0.1 (v0.8+ presets)
+Version: 0.1 (v0.9+ presets)
 
 This document is **informative**. The raw bitstream is defined by `LZ0_FORMAT.md`. An encoder may use any method that emits a valid stream.
 
@@ -91,8 +91,8 @@ Levels 7..9 use `lz0_parse_ultra` (`lz0/lz0_ultra.c`) instead of the generic SDP
   (`lz0_rle_tail`), so matches that continue past a run are found.
 - From 16 MiB (`n > 0x00ffffff`) `lz0_parse_ultra` calls the generic SDP
   parser, because the position no longer fits in the packed state. The
-  level-9 finder is unchanged. SDP uses `max_states`, which level 9 sets
-  to 32.
+  level-9 finder is unchanged. `lz0_parse_sdp` clamps `K` to `8` above
+  `2 MiB` (`n > 2048 * 1024`).
 
 An exhaustive ZX0-style reference parser (`bench/ultra/lz0_opt_ref.c`) shows
 the remaining gap to optimal is about 0.05 % on 32 KiB samples.

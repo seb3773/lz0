@@ -141,6 +141,18 @@ int main(void) {
                 out6_sz, ref6_sz);
         return 1;
     }
+    /* Decoders must stay pinned to v0.1 even with poisoned legacy globals. */
+    unsigned char *chk = (unsigned char *)malloc(n);
+    if (!chk ||
+        lz0_decompress_to(out6, (int)out6_sz, chk, (int)n) != (int)n ||
+        memcmp(chk, in, n) != 0 ||
+        lz0_decompress_ex(out6, out6_sz, chk, n) != (int64_t)n ||
+        memcmp(chk, in, n) != 0) {
+        fprintf(stderr, "FAIL: decoder affected by poisoned globals\n");
+        free(chk);
+        return 1;
+    }
+    free(chk);
     free(out9);
     free(out6);
 

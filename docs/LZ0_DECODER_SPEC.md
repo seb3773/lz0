@@ -27,6 +27,8 @@ On success, return the number of uncompressed bytes written, which is `<= out_ma
 
 On failure, return `-1`. Bytes already written to `out` are undefined. Never write past `out_max`. Never read past `in_size`.
 
+High-throughput assembly engines (`fast` / `compact`) may use wide stores (8–16 bytes) during copies and therefore overwrite scratch bytes inside `[decoded_size, out_max)` on success as well as `[0, out_max)` on failure, while strictly staying within `[0, out_max)`. Pass `out_max` equal to the real allocated capacity of `out`.
+
 Reject immediately with `-1` when:
 
 - `in == NULL` or `out == NULL`
@@ -73,6 +75,8 @@ value <- 1
 loop:
     if read_bit() == 1:
         return value
+    if value >= 0x20000000:
+        fail                         ; decoded integer would reach >= 2^30
     p <- read_bit()
     value <- (value << 1) | (p XOR inverted)
 ```
@@ -207,6 +211,7 @@ All of these return `-1`:
 | truncated Elias | missing prefix or payload bit |
 | truncated literal byte | missing payload |
 | truncated offset LSB | missing `t` |
+| Elias integer `>= 2^30` | exceeds v0.1 Elias domain (`2^30 - 1`) |
 | `offset < 1` | invalid |
 | `offset > out_pos` | `src_pos < 0` |
 | literal or match would pass `out_max` | overflow |

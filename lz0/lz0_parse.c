@@ -44,6 +44,8 @@ int lz0_tokens_valid(const lz0_toklist *tl, uint32_t n) {
             after_lit = 0;
             can_last = 0;
         }
+        if (t->length > n - covered)
+            return 0;
         covered += t->length;
     }
     return covered == n;

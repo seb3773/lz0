@@ -53,6 +53,12 @@ int main(void) {
     memset(bad_off, 0, sizeof(bad_off));
     fail |= expect_fail("zeros", bad_off, 8, 16);
 
+    unsigned char elias_lit_ovf[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0xff};
+    fail |= expect_fail("elias_lit_ge_2p30", elias_lit_ovf, 9, 64);
+
+    unsigned char elias_off_ovf[10] = {0xe0, 'a', 0, 0, 0, 0, 0, 0, 0, 0xff};
+    fail |= expect_fail("elias_off_ge_2p30", elias_off_ovf, 10, 64);
+
     {
         unsigned char in[] = {'a', 'a', 'a', 'a'};
         unsigned char *raw = NULL;

@@ -99,9 +99,9 @@ static void run_one(const char *kind, size_t n, const unsigned char *in, int pru
     }
     unsigned char *dec = (unsigned char *)malloc(n);
     double t0 = now_ms();
-    int d = lz0_decompress_to(comp, (int)csz, dec, (int)n);
+    int64_t d = lz0_decompress_ex_cfg(comp, csz, dec, n, lenc, lsb);
     double dec_ms = now_ms() - t0;
-    int rt = (d == (int)n && dec && memcmp(dec, in, n) == 0);
+    int rt = (d == (int64_t)n && dec && memcmp(dec, in, n) == 0);
     free(dec);
     lz0_chain_prune = 0;
     lz0_offset_lsb_bits = 8;

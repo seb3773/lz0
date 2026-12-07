@@ -362,4 +362,8 @@ size_t lz0_ram_finder(uint32_t n, int jump_levels);
 size_t lz0_ram_finder_c(const lz0_config *cfg, uint32_t n, int jump_levels);
 size_t lz0_ram_sdp(uint32_t n, int k);
 
+int64_t lz0_decompress_ex_cfg(const unsigned char *in, size_t in_size,
+                              unsigned char *out, size_t out_max,
+                              int len_code, int lsb_bits);
+
 #endif

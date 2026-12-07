@@ -41,7 +41,7 @@ static int br_elias(br_t *br, int inverted, uint64_t *val_out) {
             return 0;
         }
         int p = br_bit(br);
-        if (br->fail || value >= (1ULL << 54)) {
+        if (br->fail || value >= (1ULL << 29)) {
             br->fail = 1;
             return -1;
         }

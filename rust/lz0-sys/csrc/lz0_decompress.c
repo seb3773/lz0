@@ -44,7 +44,7 @@ static inline int rd_elias_gamma(BitReader *br, int inverted, uint64_t *val_out)
     uint64_t value = 1;
     while (!rd_bit(br)) {
         int b = rd_bit(br);
-        if (value >= (1ULL << 54))
+        if (value >= (1ULL << 29))
             return -1;
         value = (value << 1) | (uint64_t)(b ^ inverted);
     }
@@ -241,14 +241,16 @@ int64_t lz0_decompress_ex(const unsigned char *in, size_t in_size,
                           unsigned char *out, size_t out_max) {
     if (!in || in_size == 0 || !out || out_max == 0 || out_max > (size_t)INT64_MAX)
         return -1;
-    int len_code = lz0_len_code, lsb_bits = lz0_offset_lsb_bits;
-#if !defined(__riscv)
-    /* Constant-folded instance for the public encoding. Not used on RISC-V:
-       with GCC 15 -O3 the extra instance is unrolled differently there and
-       executes more instructions on match-heavy data (ptt5, kennedy.xls). */
+    return decompress_core(in, in_size, out, out_max, 3, 8);
+}
+
+int64_t lz0_decompress_ex_cfg(const unsigned char *in, size_t in_size,
+                              unsigned char *out, size_t out_max,
+                              int len_code, int lsb_bits) {
     if (len_code == 3 && lsb_bits == 8)
-        return decompress_core(in, in_size, out, out_max, 3, 8);
-#endif
+        return lz0_decompress_ex(in, in_size, out, out_max);
+    if (!in || in_size == 0 || !out || out_max == 0 || out_max > (size_t)INT64_MAX)
+        return -1;
     return decompress_core(in, in_size, out, out_max, len_code, lsb_bits);
 }
 

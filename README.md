@@ -112,4 +112,5 @@ make test_wasm       # Freestanding WASM32 codec parity & leak checks
 ## License
 
 MIT. Copyright (c) 2026 seb3773. See [LICENSE](LICENSE).  
-The choice of a trivial decoder and Elias gamma integers follows ZX0 by Einar Saukas.
+The choice of a trivial decoder and Elias gamma integers follows ZX0 by Einar Saukas.  
+The benchmark-only comparison sources in `zx0_compressor/` and `zx0_decompressor/` are Copyright (c) 2021 Einar Saukas under the BSD-3-Clause license; they are not linked into `liblz0`, `lz0`, or `lz0dec`.

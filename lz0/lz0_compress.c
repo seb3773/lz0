@@ -263,6 +263,8 @@ static double now_ms(void) {
 
 static int emit_single_literal(const unsigned char *in, uint32_t n, const lz0_config *cfg,
                                unsigned char **out, size_t *out_sz, lz0_bitacct *acct) {
+    if (n > 0x3fffffffu)
+        return -1;
     lz0_toklist single_tl;
     lz0_toklist_init(&single_tl);
     if (lz0_toklist_push(&single_tl, 0, n, 0) < 0) {
@@ -334,6 +336,7 @@ static inline int l1_ctz64(uint64_t v) {
 
 static inline int l1_matchlen(const unsigned char *a, const unsigned char *b, int max) {
     int n = 0;
+#if defined(LZ0_MATCHLEN_LE64)
     while (n + 8 <= max) {
         uint64_t x, y;
         memcpy(&x, a + n, 8);
@@ -343,6 +346,7 @@ static inline int l1_matchlen(const unsigned char *a, const unsigned char *b, in
             return n + (l1_ctz64(d) >> 3);
         n += 8;
     }
+#endif
     while (n < max && a[n] == b[n])
         n++;
     return n;
@@ -457,7 +461,7 @@ static inline int l1_cost_last(uint32_t L) {
 
 static inline int l1_cost_new(uint32_t off, uint32_t L) {
     uint32_t msb = ((off - 1u) >> 8) + 1u;
-    return 10 + l1_ebits(msb) + (L <= 8u ? 3 : (3 + l1_ebits(L - 7u)));
+    return 10 + l1_ebits(msb) + (L <= 8u ? 3 : (3 + l1_ebits(L - 8u)));
 }
 
 static inline uint32_t l1_h3(const unsigned char *p, int shift) {
@@ -534,7 +538,8 @@ static inline void l1_check_pos(const unsigned char *in, uint32_t i, int max_lef
     if (L == 3 && off > (allow_last ? 1792u : 3840u))
         return;
     int c = l1_cost_new(off, (uint32_t)L);
-    if ((L << 3) > (allow_last ? (c + 8) : c) && l1_better(*bk, *bl, *bc, L, c)) {
+    if (((int64_t)L << 3) > (int64_t)(allow_last ? (c + 8) : c) &&
+        l1_better(*bk, *bl, *bc, L, c)) {
         *bk = 2;
         *bl = L;
         *bo = off;
@@ -546,7 +551,8 @@ static void l1_find_best(const unsigned char *in, uint32_t n, uint32_t i,
                          const lz0_l1_slot *ht, int shift, const uint32_t mru[4], int nmru,
                          uint32_t last_off, int allow_last, uint32_t len2_lim,
                          int *kind_out, uint32_t *len_out, uint32_t *off_out) {
-    int max_left = (int)(n - i);
+    uint32_t rem = n - i;
+    int max_left = rem > 0x3fffffffu ? 0x3fffffff : (int)rem;
     int bk = -1, bl = 0, bc = 0x3fffffff;
     uint32_t bo = 0;
     uint32_t w0 = lz0_ld16(in + i);
@@ -554,7 +560,7 @@ static void l1_find_best(const unsigned char *in, uint32_t n, uint32_t i,
     if (allow_last && last_off >= 1u && last_off <= i && in[i] == in[i - last_off]) {
         int L = l1_matchlen(in + i, in + i - last_off, max_left);
         int c = l1_cost_last((uint32_t)L);
-        if ((L << 3) > c) {
+        if (((int64_t)L << 3) > (int64_t)c) {
             bk = 1;
             bl = L;
             bo = last_off;
@@ -735,7 +741,7 @@ static int compress_fast_greedy(const unsigned char *in, uint32_t n,
     while (tmp >>= 1)
         kb++;
     size_t single_sz = (size_t)n + (size_t)(2 * kb + 10) / 8u;
-    if (*out_sz > single_sz) {
+    if (*out_sz > single_sz && n <= 0x3fffffffu) {
         unsigned char *alt_out = NULL;
         size_t alt_sz = 0;
         lz0_bitacct alt_acct;
@@ -869,7 +875,7 @@ int lz0_compress(const unsigned char *in, size_t in_sz,
     memset(stats, 0, sizeof(*stats));
 
     double t0 = now_ms();
-    if (in_sz >= 4096u && lz0_is_early_incompressible(in, (uint32_t)in_sz)) {
+    if (in_sz >= 4096u && in_sz <= 0x3fffffffu && lz0_is_early_incompressible(in, (uint32_t)in_sz)) {
         double t1 = now_ms();
         lz0_bitacct acct;
         int rc = emit_single_literal(in, (uint32_t)in_sz, cfg, out, out_sz, &acct);
@@ -895,6 +901,9 @@ int lz0_compress(const unsigned char *in, size_t in_sz,
         (cfg->isolated || (!lz0_sdp_census_out && !lz0_stream_census_out))) {
         return compress_fast_greedy(in, (uint32_t)in_sz, out, out_sz, cfg, stats, t0);
     }
+
+    if (cfg->parser != LZ0_PARSE_GREEDY && in_sz >= 0x80000000u)
+        return -1;
 
     lz0_finder f;
     if (lz0_finder_init(&f, in, (uint32_t)in_sz, cfg) < 0)
@@ -942,7 +951,7 @@ int lz0_compress(const unsigned char *in, size_t in_sz,
      * replace it with an exact single LiteralRun token covering the entire input.
      * A single literal run is guaranteed to cost only in_sz + ceil((2*k + 3)/8) bytes
      * (at most in_sz + 5..8 bytes), eliminating any parser-induced inflation. */
-    if (rc == 0 && *out && in_sz > 0) {
+    if (rc == 0 && *out && in_sz > 0 && in_sz <= 0x3fffffffu) {
         int k = 0;
         size_t tmp = in_sz;
         while (tmp >>= 1)

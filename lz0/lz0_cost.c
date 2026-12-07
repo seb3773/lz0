@@ -1,4 +1,5 @@
 #include "lz0_internal.h"
+#include <limits.h>
 
 int lz0_elias_bits(int value) {
     if (value <= 0)
@@ -56,7 +57,7 @@ int lz0_len_new_payload_bits(int v) {
 int lz0_cost_literal_c(const lz0_config *cfg, int len) {
     if (len <= 0)
         return 0;
-    return 1 + lz0_len_payload_bits_c(cfg, len) + (len << 3);
+    return (int)(1u + (unsigned)lz0_len_payload_bits_c(cfg, len) + ((unsigned)len << 3));
 }
 
 int lz0_cost_literal(int len) {

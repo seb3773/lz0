@@ -24,6 +24,18 @@ ASM_SRCS=(
   lz0/lz0_simd_riscv64.S
 )
 
+case "$(uname -m)" in
+  x86_64|amd64)
+    ASM_SRCS+=(lz0/lz0dec_x86_64.S lz0/lz0dec_fast_x86_64.S lz0/lz0dec_tiny_x86_64.S lz0/lz0dec_ultra_tiny_x86_64.S)
+    ;;
+  aarch64|arm64)
+    ASM_SRCS+=(lz0/lz0dec_arm64.S lz0/lz0dec_fast_arm64.S lz0/lz0dec_tiny_arm64.S lz0/lz0dec_ultra_tiny_arm64.S)
+    ;;
+  riscv64)
+    ASM_SRCS+=(lz0/lz0dec_riscv64.S lz0/lz0dec_fast_riscv64.S lz0/lz0dec_tiny_riscv64.S lz0/lz0dec_ultra_tiny_riscv64.S)
+    ;;
+esac
+
 OBJS=()
 for s in "${C_SRCS[@]}"; do
   obj="$WORK/obj/$(basename "$s").o"

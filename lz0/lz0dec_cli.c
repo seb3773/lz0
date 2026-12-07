@@ -41,6 +41,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "Usage:\n");
     fprintf(stderr, "  %s <input.lz0|-> <output|->            Decompress using fastest engine (default)\n", prog);
     fprintf(stderr, "  %s -e, --engine <fast|compact|tiny|ultra_tiny|min> <in|-> <out|->  Decompress using selected engine\n", prog);
+    fprintf(stderr, "  %s --max-out <bytes>                   Max uncompressed size (default: 512M; K/M/G)\n", prog);
     fprintf(stderr, "  %s -b, --bench <input.lz0>             Benchmark decompression throughput\n", prog);
     fprintf(stderr, "  %s -h, --help                          Show this help message\n", prog);
     fprintf(stderr, "  %s -v, --version                       Show version\n\n", prog);
@@ -166,6 +167,7 @@ int main(int argc, char **argv) {
     const char *engine_name = "fast";
     const char *input_path = NULL;
     const char *output_path = NULL;
+    size_t max_out = LZ0_DEFAULT_CONT_MAX_OUT;
     int bench_mode = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -191,6 +193,21 @@ int main(int argc, char **argv) {
         }
         if (strncmp(argv[i], "--engine=", 9) == 0) {
             engine_name = argv[i] + 9;
+            continue;
+        }
+        if (strcmp(argv[i], "--max-out") == 0) {
+            if (i + 1 >= argc || lz0_cli_parse_size(argv[i + 1], &max_out) != 0) {
+                fprintf(stderr, "lz0dec: error: invalid --max-out size\n");
+                return 1;
+            }
+            i++;
+            continue;
+        }
+        if (strncmp(argv[i], "--max-out=", 10) == 0) {
+            if (lz0_cli_parse_size(argv[i] + 10, &max_out) != 0) {
+                fprintf(stderr, "lz0dec: error: invalid --max-out size\n");
+                return 1;
+            }
             continue;
         }
         if (!input_path) {
@@ -249,6 +266,13 @@ int main(int argc, char **argv) {
     unsigned char *payload = cont + 8;
     size_t payload_sz = in_sz - 8;
 
+    if ((uint64_t)uncomp_sz > (uint64_t)max_out) {
+        fprintf(stderr, "lz0dec: error: uncompressed size (%u B) exceeds --max-out (%zu B)\n",
+                uncomp_sz, max_out);
+        free(cont);
+        return 1;
+    }
+
     if (bench_mode) {
         int rc = run_benchmark(input_path, payload, payload_sz, uncomp_sz);
         free(cont);
@@ -261,7 +285,11 @@ int main(int argc, char **argv) {
             free(cont);
             return 1;
         }
-        lz0_cli_write(output_path, NULL, 0);
+        if (lz0_cli_write(output_path, NULL, 0) != 0) {
+            fprintf(stderr, "lz0dec: error: failed to write output file '%s'\n", output_path);
+            free(cont);
+            return 1;
+        }
         free(cont);
         return 0;
     }

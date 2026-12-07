@@ -264,7 +264,15 @@ cli: bin/lz0 bin/lz0dec
 	./bin/lz0 c --raw --c-header --name=test_embed_blob tests/vectors/mixed.bin /tmp/lz0_cli.h
 	printf '#include <string.h>\n#define LZ0DEC_IMPLEMENTATION\n#include "lz0dec_min.h"\n#include "/tmp/lz0_cli.h"\nint main(void){unsigned char out[TEST_EMBED_BLOB_UNCOMPRESSED_SIZE]; int n=lz0dec_min(test_embed_blob,(int)TEST_EMBED_BLOB_COMPRESSED_SIZE,out,(int)sizeof(out)); return n==(int)TEST_EMBED_BLOB_UNCOMPRESSED_SIZE ? 0 : 1;}\n' > /tmp/lz0_cli_hdr.c
 	$(CC) $(CFLAGS) /tmp/lz0_cli_hdr.c -o /tmp/lz0_cli_hdr && /tmp/lz0_cli_hdr
-	rm -f /tmp/lz0_cli.lz0 /tmp/lz0_cli.out /tmp/lz0_cli.raw /tmp/lz0_cli.h /tmp/lz0_cli_hdr.c /tmp/lz0_cli_hdr
+	if ./bin/lz0 -t -q --max-out 4 /tmp/lz0_cli.lz0; then exit 1; fi
+	if ./bin/lz0 d -q -f --max-out=4 /tmp/lz0_cli.lz0 /tmp/lz0_cli.out; then exit 1; fi
+	if ./bin/lz0dec --max-out 4 /tmp/lz0_cli.lz0 /tmp/lz0_cli.out 2>/dev/null; then exit 1; fi
+	./bin/lz0 d -f --max-out 64 /tmp/lz0_cli.lz0 /tmp/lz0_cli.out
+	./bin/lz0dec --max-out=64 /tmp/lz0_cli.lz0 /tmp/lz0_cli.out
+	printf 'LZ01\000\000\000\100' > /tmp/lz0_cli_1g.lz0
+	if ./bin/lz0 -t -q /tmp/lz0_cli_1g.lz0; then exit 1; fi
+	if ./bin/lz0dec /tmp/lz0_cli_1g.lz0 /tmp/lz0_cli.out 2>/dev/null; then exit 1; fi
+	rm -f /tmp/lz0_cli.lz0 /tmp/lz0_cli.out /tmp/lz0_cli.raw /tmp/lz0_cli.h /tmp/lz0_cli_hdr.c /tmp/lz0_cli_hdr /tmp/lz0_cli_1g.lz0
 
 tests/test_vectors: tests/test_vectors.c $(LZ0_SRC) $(LZ0DEC_SRC)
 	$(CC) $(CFLAGS) -o $@ tests/test_vectors.c $(LZ0_SRC) $(LZ0DEC_SRC)

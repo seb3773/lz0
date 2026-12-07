@@ -81,7 +81,7 @@ LZ0DEC_API int64_t lz0dec_min_ex(const unsigned char *in, size_t in_size,
                 mask = 128;
             }
             p = (val & mask) != 0;
-            if (L >= (1ULL << 54))
+            if (L >= (1ULL << 29))
                 LZ0DEC_FAIL;
             L = (L << 1) | (uint64_t)p;
         }
@@ -135,7 +135,7 @@ LZ0DEC_API int64_t lz0dec_min_ex(const unsigned char *in, size_t in_size,
                 mask = 128;
             }
             p = (val & mask) != 0;
-            if (msb >= (1ULL << 54))
+            if (msb >= (1ULL << 29))
                 LZ0DEC_FAIL;
             msb = (msb << 1) | (uint64_t)(p ^ 1);
         }
@@ -181,7 +181,7 @@ LZ0DEC_API int64_t lz0dec_min_ex(const unsigned char *in, size_t in_size,
                     mask = 128;
                 }
                 p = (val & mask) != 0;
-                if (e >= (1ULL << 54))
+                if (e >= (1ULL << 29))
                     LZ0DEC_FAIL;
                 e = (e << 1) | (uint64_t)p;
             }
@@ -225,7 +225,7 @@ LZ0DEC_API int64_t lz0dec_min_ex(const unsigned char *in, size_t in_size,
                 mask = 128;
             }
             p = (val & mask) != 0;
-            if (L >= (1ULL << 54))
+            if (L >= (1ULL << 29))
                 LZ0DEC_FAIL;
             L = (L << 1) | (uint64_t)p;
         }

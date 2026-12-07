@@ -67,6 +67,7 @@ static LZ0_ALWAYS_INLINE int match_score(lz0_match m) {
     int msb = ((off - 1) >> 8) + 1;
 #ifdef __GNUC__
     int msb_elias = (msb <= 1) ? 1 : ((32 - __builtin_clz((unsigned)msb)) << 1) - 1;
+    /* Candidate ranking heuristic only (not exact bit cost): empirically beats L - 8 on -3. */
     int len_cost = (L <= 8) ? 3 : (3 + ((32 - __builtin_clz((unsigned)(L - 7))) << 1) - 1);
 #else
     int msb_elias = (msb <= 1) ? 1 : 7;

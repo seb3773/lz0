@@ -72,7 +72,7 @@ Used for:
 - last-match length (not inverted)
 - offset MSB (inverted)
 
-Domain: integer `v >= 1`.
+Domain: integer `1 <= v <= 2^30 - 1` (`0x3fffffff`). Any Elias code that would reach or exceed `2^30` is malformed.
 
 ### Encode
 
@@ -262,10 +262,11 @@ Byte-by-byte copy is required. `memcpy` that does not handle overlap is incorrec
 
 | Quantity | Min | Max |
 |----------|-----|-----|
-| offset | 1 | current `out_pos` |
-| literal L | 1 | remaining output space |
-| last-match L | 1 | remaining output space |
-| new-match L | 2 | remaining output space |
+| Elias gamma `v` | 1 | `2^30 - 1` (`0x3fffffff`) |
+| offset | 1 | current `out_pos` (32-bit targets may also reject `msb >= 2^24`) |
+| literal L | 1 | `min(remaining output space, 2^30 - 1)` |
+| last-match L | 1 | `min(remaining output space, 2^30 - 1)` |
+| new-match L | 2 | `min(remaining output space, 2^30 + 7)` |
 | uncompressed size in container | 0 | 2^32 - 1 |
 
 Typical encoder target is up to about 5 MiB. That is not a bitstream limit.
@@ -277,6 +278,7 @@ A raw decoder returns `-1` and must not write past `out_max` or read past `in_si
 - input or output pointer is null
 - `in_size <= 0` or `out_max <= 0`
 - a required bit or byte is missing (truncated Elias, truncated literal, truncated LSB)
+- an Elias gamma integer reaches or exceeds `2^30` (`>= 0x40000000`)
 - decoded offset `< 1` or `> out_pos`
 - a copy or literal would exceed `out_max`
 - the stream ends without EOF
