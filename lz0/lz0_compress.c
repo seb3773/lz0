@@ -6,6 +6,21 @@
 #include <string.h>
 #include <time.h>
 
+#if !defined(__wasm__) && !defined(__EMSCRIPTEN__) && !defined(LZ0_NO_THREADS)
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <process.h>
+#define LZ0_HAVE_THREADS 1
+#else
+#include <pthread.h>
+#include <unistd.h>
+#define LZ0_HAVE_THREADS 1
+#endif
+#else
+#define LZ0_HAVE_THREADS 0
+#endif
+
 /* Skip-list depth for levels 7..9 (4 bytes per level per input byte, built
  * on demand by the finder only when long hash-chain walks happen). */
 #ifndef LZ0_SKIP_LEVELS_HIGH
@@ -245,8 +260,10 @@ void lz0_h2c8_apply(void) {
 }
 
 #if defined(_WIN32)
+#if !LZ0_HAVE_THREADS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
 static double now_ms(void) {
     LARGE_INTEGER freq, cnt;
     QueryPerformanceFrequency(&freq);
@@ -661,7 +678,11 @@ static int compress_fast_greedy(const unsigned char *in, uint32_t n,
                          &c_kind, &c_len, &c_off);
             if (c_kind >= 0)
                 break;
-            uint32_t step = (miss >= 64u) ? 2u : 1u;
+            uint32_t step = (len2_lim == 32u && miss >= 16u)
+                                ? (2u + (miss >> 4))
+                                : (miss >= 64u ? 2u : 1u);
+            if (step > 16u)
+                step = 16u;
             miss++;
             i += step;
             if (i > n)
@@ -853,6 +874,278 @@ static int emit_pure_period(const unsigned char *in, uint32_t n, const lz0_confi
     return 1;
 }
 
+static int parse_dispatch(lz0_finder *f, lz0_toklist *tl) {
+    if (f->opts.parser == LZ0_PARSE_GREEDY)
+        return lz0_parse_greedy(f, tl);
+    if (f->opts.parser == LZ0_PARSE_SDP)
+        return lz0_parse_sdp(f, tl);
+    if (f->opts.parser == LZ0_PARSE_ULTRA)
+        return lz0_parse_ultra(f, tl);
+    return -1;
+}
+
+static int finish_from_toklist(const unsigned char *in, size_t in_sz,
+                               const lz0_config *emit_cfg, lz0_toklist *tl,
+                               unsigned char **out, size_t *out_sz,
+                               lz0_stats *stats, double t0, double t1, double t2) {
+    lz0_bitacct acct;
+    int rc = lz0_emit_cfg(in, (uint32_t)in_sz, tl, out, out_sz, &acct, emit_cfg);
+    double t3 = now_ms();
+
+    /* Zero-inflation safety net: replace inflated output with a single LiteralRun. */
+    if (rc == 0 && *out && in_sz > 0 && in_sz <= 0x3fffffffu) {
+        int k = 0;
+        size_t tmp = in_sz;
+        while (tmp >>= 1)
+            k++;
+        size_t single_sz = in_sz + (size_t)(2 * k + 10) / 8;
+        if (*out_sz > single_sz) {
+            unsigned char *alt_out = NULL;
+            size_t alt_sz = 0;
+            lz0_bitacct alt_acct;
+            if (emit_single_literal(in, (uint32_t)in_sz, emit_cfg, &alt_out, &alt_sz, &alt_acct) == 0 &&
+                alt_sz < *out_sz) {
+                free(*out);
+                *out = alt_out;
+                *out_sz = alt_sz;
+                acct = alt_acct;
+                tl->n = 1;
+                tl->t[0].pos = 0;
+                tl->t[0].length = (uint32_t)in_sz;
+                tl->t[0].offset = 0;
+            } else {
+                free(alt_out);
+            }
+        }
+    }
+
+    uint32_t lo = LZ0_INITIAL_OFFSET;
+    for (uint32_t i = 0; i < tl->n; i++) {
+        if (!tl->t[i].offset)
+            stats->n_literals++;
+        else {
+            int is_last = (tl->t[i].offset == lo);
+            lo = tl->t[i].offset;
+            if (is_last)
+                stats->n_last++;
+            else
+                stats->n_new++;
+        }
+    }
+
+    fill_compress_stats(stats, &acct, t0, t1, t2, t3);
+    return rc;
+}
+
+#if LZ0_HAVE_THREADS
+typedef struct {
+    const lz0_finder *master;
+    uint32_t start;
+    uint32_t end;
+    uint32_t bt_warmup;
+    lz0_toklist tl;
+    size_t peak_ram;
+    int rc;
+} lz0_chunk_job;
+
+static int lz0_choose_threads(size_t in_sz, const lz0_config *cfg) {
+    if (cfg->parser == LZ0_PARSE_GREEDY || cfg->sa_win <= 0 || cfg->sa_hybrid != 0 ||
+        in_sz < (2u << 20) || in_sz >= 0x80000000u)
+        return 1;
+    if (!cfg->isolated && (lz0_sdp_census_out || lz0_stream_census_out))
+        return 1;
+    int ncores = 1;
+#if defined(_WIN32)
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    ncores = (int)si.dwNumberOfProcessors;
+#else
+    long sc = sysconf(_SC_NPROCESSORS_ONLN);
+    ncores = sc > 0 ? (int)sc : 1;
+#endif
+    const char *env = getenv("LZ0_THREADS");
+    if (env && env[0]) {
+        int ev = atoi(env);
+        if (ev >= 1)
+            ncores = ev;
+    }
+    if (ncores < 2)
+        return 1;
+    if (ncores > 8)
+        ncores = 8;
+    size_t min_chunk = (size_t)512u << 10;
+    while (ncores > 1 && in_sz / (size_t)ncores < min_chunk)
+        ncores--;
+    return ncores;
+}
+
+static uint32_t lz0_chunk_bt_warmup(void) {
+    uint32_t ov = 256u << 10;
+    const char *env = getenv("LZ0_OVERLAP_KB");
+    if (env && env[0]) {
+        int kb = atoi(env);
+        if (kb >= 0 && kb <= 4096)
+            ov = (uint32_t)kb << 10;
+    }
+    return ov;
+}
+
+static void run_chunk_job(lz0_chunk_job *j) {
+    lz0_toklist_init(&j->tl);
+    j->rc = -1;
+    j->peak_ram = 0;
+    uint32_t m_len = j->end - j->start;
+    uint32_t bbase = (j->start > j->bt_warmup) ? (j->start - j->bt_warmup) : 0u;
+    uint32_t bt_span = j->end - bbase;
+    lz0_finder f;
+    if (lz0_finder_init_worker(&f, j->master, j->start, j->end, j->bt_warmup) < 0)
+        return;
+    size_t fram = (f.bt_son ? (size_t)bt_span * 2u * sizeof(uint32_t) : 0u);
+    if (f.opts.parser == LZ0_PARSE_SDP) {
+        int k = f.opts.max_states > 0 ? f.opts.max_states : 4;
+        if (!(k > 2 && !f.census && m_len <= 0x00ffffffu))
+            fram += lz0_ram_sdp(m_len, k);
+    }
+    int rc = parse_dispatch(&f, &j->tl);
+    if (f.opts.parser == LZ0_PARSE_ULTRA ||
+        (f.opts.parser == LZ0_PARSE_SDP && f.ultra_peak_ram > 0))
+        fram += f.ultra_peak_ram;
+    j->peak_ram = fram;
+    lz0_finder_free(&f);
+    if (rc < 0) {
+        lz0_toklist_free(&j->tl);
+        return;
+    }
+    j->rc = 0;
+}
+
+#if defined(_WIN32)
+static unsigned __stdcall chunk_thread_entry(void *arg) {
+    run_chunk_job((lz0_chunk_job *)arg);
+    return 0;
+}
+#else
+static void *chunk_thread_entry(void *arg) {
+    run_chunk_job((lz0_chunk_job *)arg);
+    return NULL;
+}
+#endif
+
+static int compress_parallel(const unsigned char *in, size_t in_sz,
+                             unsigned char **out, size_t *out_sz,
+                             const lz0_config *cfg, lz0_stats *stats,
+                             double t0, int T) {
+    lz0_config wcfg;
+    lz0_opts_from_globals(cfg, &wcfg);
+    wcfg.isolated = 1;
+    if (wcfg.ultra_budget > 0)
+        wcfg.ultra_budget /= (size_t)T;
+
+    lz0_finder master;
+    if (lz0_finder_init_sa_master(&master, in, (uint32_t)in_sz, &wcfg) < 0)
+        return -1;
+
+    uint32_t bt_warm = lz0_chunk_bt_warmup();
+    lz0_chunk_job jobs[8];
+    memset(jobs, 0, sizeof(jobs));
+    uint32_t chunk = (uint32_t)(in_sz / (size_t)T);
+    for (int t = 0; t < T; t++) {
+        uint32_t s = (uint32_t)t * chunk;
+        uint32_t e = (t == T - 1) ? (uint32_t)in_sz : ((uint32_t)(t + 1) * chunk);
+        jobs[t].master = &master;
+        jobs[t].start = s;
+        jobs[t].end = e;
+        jobs[t].bt_warmup = bt_warm;
+    }
+
+    double t1 = now_ms();
+#if defined(_WIN32)
+    HANDLE tids[8];
+    for (int t = 1; t < T; t++) {
+        uintptr_t h = _beginthreadex(NULL, 0, chunk_thread_entry, &jobs[t], 0, NULL);
+        if (!h) {
+            run_chunk_job(&jobs[t]);
+            tids[t] = NULL;
+        } else {
+            tids[t] = (HANDLE)h;
+        }
+    }
+    run_chunk_job(&jobs[0]);
+    for (int t = 1; t < T; t++) {
+        if (tids[t]) {
+            WaitForSingleObject(tids[t], INFINITE);
+            CloseHandle(tids[t]);
+        }
+    }
+#else
+    pthread_t tids[8];
+    int ok_thr[8];
+    memset(ok_thr, 0, sizeof(ok_thr));
+    for (int t = 1; t < T; t++) {
+        if (pthread_create(&tids[t], NULL, chunk_thread_entry, &jobs[t]) == 0)
+            ok_thr[t] = 1;
+        else
+            run_chunk_job(&jobs[t]);
+    }
+    run_chunk_job(&jobs[0]);
+    for (int t = 1; t < T; t++) {
+        if (ok_thr[t])
+            pthread_join(tids[t], NULL);
+    }
+#endif
+    double t2 = now_ms();
+
+    lz0_config emit_cfg = master.opts;
+    size_t master_ram = master.sa ? (size_t)master.sa_n * sizeof(uint32_t) * 2u : 0u;
+    lz0_finder_free(&master);
+
+    int fail = 0;
+    uint32_t total_tok = 0;
+    size_t peak = master_ram;
+    for (int t = 0; t < T; t++) {
+        if (jobs[t].rc != 0)
+            fail = 1;
+        total_tok += jobs[t].tl.n;
+        peak += jobs[t].peak_ram;
+    }
+    stats->peak_ram = peak;
+    if (fail) {
+        for (int t = 0; t < T; t++)
+            lz0_toklist_free(&jobs[t].tl);
+        return -1;
+    }
+
+    lz0_toklist all_tl;
+    lz0_toklist_init(&all_tl);
+    if (lz0_toklist_extend(&all_tl, total_tok) == NULL) {
+        for (int t = 0; t < T; t++)
+            lz0_toklist_free(&jobs[t].tl);
+        return -1;
+    }
+    uint32_t out_n = 0;
+    for (int t = 0; t < T; t++) {
+        const lz0_toklist *wt = &jobs[t].tl;
+        for (uint32_t k = 0; k < wt->n; k++) {
+            lz0_token tok = wt->t[k];
+            if (out_n > 0 && tok.offset == 0 && all_tl.t[out_n - 1u].offset == 0)
+                all_tl.t[out_n - 1u].length += tok.length;
+            else
+                all_tl.t[out_n++] = tok;
+        }
+        lz0_toklist_free(&jobs[t].tl);
+    }
+    all_tl.n = out_n;
+
+    if (!lz0_tokens_valid(&all_tl, (uint32_t)in_sz)) {
+        lz0_toklist_free(&all_tl);
+        return -1;
+    }
+    int rc = finish_from_toklist(in, in_sz, &emit_cfg, &all_tl, out, out_sz, stats, t0, t1, t2);
+    lz0_toklist_free(&all_tl);
+    return rc;
+}
+#endif
+
 int lz0_compress(const unsigned char *in, size_t in_sz,
                  unsigned char **out, size_t *out_sz,
                  const lz0_config *cfg, lz0_stats *stats) {
@@ -905,6 +1198,14 @@ int lz0_compress(const unsigned char *in, size_t in_sz,
     if (cfg->parser != LZ0_PARSE_GREEDY && in_sz >= 0x80000000u)
         return -1;
 
+#if LZ0_HAVE_THREADS
+    {
+        int nthr = lz0_choose_threads(in_sz, cfg);
+        if (nthr > 1)
+            return compress_parallel(in, in_sz, out, out_sz, cfg, stats, t0, nthr);
+    }
+#endif
+
     lz0_finder f;
     if (lz0_finder_init(&f, in, (uint32_t)in_sz, cfg) < 0)
         return -1;
@@ -921,15 +1222,7 @@ int lz0_compress(const unsigned char *in, size_t in_sz,
     lz0_toklist_init(&tl);
 
     double t1 = now_ms();
-    int rc;
-    if (cfg->parser == LZ0_PARSE_GREEDY)
-        rc = lz0_parse_greedy(&f, &tl);
-    else if (cfg->parser == LZ0_PARSE_SDP)
-        rc = lz0_parse_sdp(&f, &tl);
-    else if (cfg->parser == LZ0_PARSE_ULTRA)
-        rc = lz0_parse_ultra(&f, &tl);
-    else
-        rc = -1;
+    int rc = parse_dispatch(&f, &tl);
     double t2 = now_ms();
     if (f.opts.parser == LZ0_PARSE_ULTRA ||
         (f.opts.parser == LZ0_PARSE_SDP && f.ultra_peak_ram > 0))
@@ -942,56 +1235,7 @@ int lz0_compress(const unsigned char *in, size_t in_sz,
         return -1;
     }
 
-    lz0_bitacct acct;
-    rc = lz0_emit_cfg(in, (uint32_t)in_sz, &tl, out, out_sz, &acct, &f.opts);
-    double t3 = now_ms();
-
-    /* Piste D: Zero-inflation safety net.
-     * If the parsed stream inflated beyond the cost of a single literal run,
-     * replace it with an exact single LiteralRun token covering the entire input.
-     * A single literal run is guaranteed to cost only in_sz + ceil((2*k + 3)/8) bytes
-     * (at most in_sz + 5..8 bytes), eliminating any parser-induced inflation. */
-    if (rc == 0 && *out && in_sz > 0 && in_sz <= 0x3fffffffu) {
-        int k = 0;
-        size_t tmp = in_sz;
-        while (tmp >>= 1)
-            k++;
-        size_t single_sz = in_sz + (size_t)(2 * k + 10) / 8;
-        if (*out_sz > single_sz) {
-            unsigned char *alt_out = NULL;
-            size_t alt_sz = 0;
-            lz0_bitacct alt_acct;
-            if (emit_single_literal(in, (uint32_t)in_sz, &f.opts, &alt_out, &alt_sz, &alt_acct) == 0 &&
-                alt_sz < *out_sz) {
-                free(*out);
-                *out = alt_out;
-                *out_sz = alt_sz;
-                acct = alt_acct;
-                tl.n = 1;
-                tl.t[0].pos = 0;
-                tl.t[0].length = (uint32_t)in_sz;
-                tl.t[0].offset = 0;
-            } else {
-                free(alt_out);
-            }
-        }
-    }
-
-    uint32_t lo = LZ0_INITIAL_OFFSET;
-    for (uint32_t i = 0; i < tl.n; i++) {
-        if (!tl.t[i].offset)
-            stats->n_literals++;
-        else {
-            int is_last = (tl.t[i].offset == lo);
-            lo = tl.t[i].offset;
-            if (is_last)
-                stats->n_last++;
-            else
-                stats->n_new++;
-        }
-    }
-
-    fill_compress_stats(stats, &acct, t0, t1, t2, t3);
+    rc = finish_from_toklist(in, in_sz, &f.opts, &tl, out, out_sz, stats, t0, t1, t2);
 
     lz0_toklist_free(&tl);
     lz0_finder_free(&f);

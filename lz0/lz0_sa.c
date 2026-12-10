@@ -207,12 +207,26 @@ static void sais_induce(const int *s, int *sa, const unsigned char *t, const int
                         int n, int k) {
     sais_get_buckets(C, B, k, 0);
     for (int i = 0; i < n; i++) {
+        if (i + 16 < n) {
+            int jpf = sa[i + 16] - 1;
+            if (jpf >= 0) {
+                LZ0_PREFETCH_R(&s[jpf]);
+                LZ0_PREFETCH_R(&t[(size_t)jpf >> 3]);
+            }
+        }
         int j = sa[i] - 1;
         if (j >= 0 && !SAIS_T(t, j))
             sa[B[s[j]]++] = j;
     }
     sais_get_buckets(C, B, k, 1);
     for (int i = n - 1; i >= 0; i--) {
+        if (i >= 16) {
+            int jpf = sa[i - 16] - 1;
+            if (jpf >= 0) {
+                LZ0_PREFETCH_R(&s[jpf]);
+                LZ0_PREFETCH_R(&t[(size_t)jpf >> 3]);
+            }
+        }
         int j = sa[i] - 1;
         if (j >= 0 && SAIS_T(t, j))
             sa[--B[s[j]]] = j;
@@ -712,6 +726,7 @@ static LZ0_ALWAYS_INLINE void sa_probe_core(lz0_finder *f, uint32_t pos, int min
     if (f->opts.sa_win <= 0 || !f->sa || !f->rank)
         return;
     uint32_t n = f->n;
+    uint32_t full_n = f->in_n ? f->in_n : n;
     int win = f->sa_win;
     uint32_t qpos = pos;
     if (f->sa_sample > 1) {
@@ -746,35 +761,60 @@ static LZ0_ALWAYS_INLINE void sa_probe_core(lz0_finder *f, uint32_t pos, int min
     const int can_stop =
         (!with_cen && !use_lcp && f->sa_sample <= 1 && minm >= 2 && maxl >= 2 && max_d > 32);
     const unsigned char *in_p = f->in;
-    if (!with_cen && !use_lcp && !can_stop && ms == 0 && max_d <= 16 &&
-        r - max_d >= 0 && r + max_d < ns) {
-        /* Interior window, plain pair schedule: test the 2-byte prefix of a
-         * whole segment between adapt checkpoints at once (the test does not
-         * depend on the candidate list), then probe hits in L(d), R(d) order. */
+    if (!with_cen && !use_lcp && !can_stop && f->sa_sample <= 1 && minm >= 2 && maxl >= 2 &&
+        ms == 0 && max_d <= 16 && r - max_d >= 0 && r + max_d < ns) {
+        /* Interior window, plain pair schedule: stop each side once the sorted
+         * SA exits the 2-byte prefix (exact whenever s < pos) and skip known
+         * len=2 mismatches when the candidate list is saturated with >=3B hits. */
         const uint32_t *sa0 = f->sa;
         const int adapt_th = (adapt == 2) ? 12 : (adapt >= 3) ? adapt : 16;
+        const int max_c = f->max_candidates > 64 ? 64 : f->max_candidates;
+        int stop_l2 = 0;
+        if (*nout == max_c && minm <= 2) {
+            int w = f->kc_worst;
+            if (w < 0) {
+                w = max_c <= LZ0_KC_SCALAR_MAX
+                        ? lz0_kc_worst_c(f->kc_score, out, max_c)
+                        : lz0_simd_kc_worst(f->kc_score, out, max_c);
+                f->kc_worst = w;
+            }
+            if (f->kc_score[w] >= 10 && *best_len >= 2)
+                stop_l2 = 1;
+        }
         int lo = 1;
-        while (lo <= max_d) {
+        int l_on = 1, r_on = 1;
+        while (lo <= max_d && (l_on || r_on)) {
             int hi = adapt ? (lo <= 4 ? 4 : lo <= 8 ? 8 : max_d) : max_d;
             if (hi > max_d)
                 hi = max_d;
-            uint32_t hits = 0;
             uint32_t srcs[32];
             int nb = 0;
-            for (int dd = lo; dd <= hi; dd++) {
-                uint32_t sL = sa0[r - dd], sR = sa0[r + dd];
-                uint32_t okL = (uint32_t)(sL < pos), okR = (uint32_t)(sR < pos);
-                uint32_t safeL = okL ? sL : pos, safeR = okR ? sR : pos;
-                hits |= (okL & (uint32_t)(lz0_ld16(in_p + safeL) == prefix)) << nb;
-                srcs[nb++] = sL;
-                hits |= (okR & (uint32_t)(lz0_ld16(in_p + safeR) == prefix)) << nb;
-                srcs[nb++] = sR;
+            for (int dd = lo; dd <= hi && (l_on || r_on); dd++) {
+                if (l_on) {
+                    uint32_t sL = sa0[r - dd];
+                    if (sL < pos) {
+                        if (lz0_ld16(in_p + sL) == prefix)
+                            srcs[nb++] = sL;
+                        else
+                            l_on = 0;
+                    }
+                }
+                if (r_on) {
+                    uint32_t sR = sa0[r + dd];
+                    if (sR < pos) {
+                        if (lz0_ld16(in_p + sR) == prefix)
+                            srcs[nb++] = sR;
+                        else
+                            r_on = 0;
+                    }
+                }
             }
-            while (hits) {
-                int b = lz0_kc_ctz32(hits);
-                hits &= hits - 1u;
-                sa_probe_side_known(f, in_p, pos, srcs[b], 2, minm, maxl, best_len, out, nout,
-                                    f->max_candidates, 0);
+            for (int j = 0; j < nb; j++) {
+                uint32_t src = srcs[j];
+                if (stop_l2 && maxl >= 3 && in_p[src + 2] != in_p[pos + 2])
+                    continue;
+                sa_probe_side_known(f, in_p, pos, src, 2, minm, maxl, best_len, out, nout,
+                                    max_c, 0);
             }
             if (adapt && (hi == 4 || hi == 8) && *best_len >= adapt_th)
                 return;
@@ -826,7 +866,7 @@ static LZ0_ALWAYS_INLINE void sa_probe_core(lz0_finder *f, uint32_t pos, int min
                 int cntL = max_d - 8;
                 if (cntL > r - 8)
                     cntL = r - 8;
-                lz0_sa_scan_args aL = {f->sa + r - 9, in_p, pos, n, cntL, -1,
+                lz0_sa_scan_args aL = {f->sa + r - 9, in_p, pos, full_n, cntL, -1,
                                        (uint16_t)prefix, b2, (uint8_t)left_l2, stop_l2,
                                        ge3_ok, l2_cut, 0, srcL, kL};
                 nhL = lz0_simd_sa_scan_side(&aL);
@@ -835,7 +875,7 @@ static LZ0_ALWAYS_INLINE void sa_probe_core(lz0_finder *f, uint32_t pos, int min
                 int cntR = max_d - 8;
                 if (cntR > ns - r - 9)
                     cntR = ns - r - 9;
-                lz0_sa_scan_args aR = {f->sa + r + 9, in_p, pos, n, cntR, 1,
+                lz0_sa_scan_args aR = {f->sa + r + 9, in_p, pos, full_n, cntR, 1,
                                        (uint16_t)prefix, b2, (uint8_t)right_l2, stop_l2,
                                        ge3_ok, l2_cut, 0, srcR, kR};
                 nhR = lz0_simd_sa_scan_side(&aR);
@@ -943,8 +983,8 @@ static LZ0_ALWAYS_INLINE void sa_probe_core(lz0_finder *f, uint32_t pos, int min
             if (left_on && right_on && r - d >= 0 && r + d < ns) {
                 uint32_t srcL = f->sa[r - d];
                 uint32_t srcR = f->sa[r + d];
-                uint32_t eqL = (srcL + 1u < n) && (lz0_ld16(in_p + srcL) == prefix);
-                uint32_t eqR = (srcR + 1u < n) && (lz0_ld16(in_p + srcR) == prefix);
+                uint32_t eqL = (srcL + 1u < full_n) && (lz0_ld16(in_p + srcL) == prefix);
+                uint32_t eqR = (srcR + 1u < full_n) && (lz0_ld16(in_p + srcR) == prefix);
                 uint32_t hits =
                     ((uint32_t)(srcL < pos) & eqL) | (((uint32_t)(srcR < pos) & eqR) << 1);
                 if (hits & 1u)
@@ -958,7 +998,7 @@ static LZ0_ALWAYS_INLINE void sa_probe_core(lz0_finder *f, uint32_t pos, int min
             } else {
                 if (left_on && r - d >= 0) {
                     uint32_t srcL = f->sa[r - d];
-                    uint32_t eqL = (srcL + 1u < n) && (lz0_ld16(in_p + srcL) == prefix);
+                    uint32_t eqL = (srcL + 1u < full_n) && (lz0_ld16(in_p + srcL) == prefix);
                     if (eqL && srcL < pos)
                         mlL = sa_probe_side(f, pos, srcL, 2, minm, maxl, best_len, out, nout, NULL);
                     if (!eqL)
@@ -968,7 +1008,7 @@ static LZ0_ALWAYS_INLINE void sa_probe_core(lz0_finder *f, uint32_t pos, int min
                 }
                 if (right_on && r + d < ns) {
                     uint32_t srcR = f->sa[r + d];
-                    uint32_t eqR = (srcR + 1u < n) && (lz0_ld16(in_p + srcR) == prefix);
+                    uint32_t eqR = (srcR + 1u < full_n) && (lz0_ld16(in_p + srcR) == prefix);
                     if (eqR && srcR < pos)
                         mlR = sa_probe_side(f, pos, srcR, 2, minm, maxl, best_len, out, nout, NULL);
                     if (!eqR)

@@ -4,7 +4,7 @@ UNAME_S := $(shell uname -s 2>/dev/null || echo Linux)
 UNAME_M := $(shell uname -m 2>/dev/null || echo x86_64)
 DARWIN_CFLAGS := $(if $(filter Darwin,$(UNAME_S)),-D_DARWIN_C_SOURCE,)
 STRIP_FLAG := $(if $(filter Darwin,$(UNAME_S)),,-s)
-CFLAGS = -O3 -std=c11 -D_POSIX_C_SOURCE=200809L $(DARWIN_CFLAGS) -Wall -Wextra -Wno-unused-parameter
+CFLAGS = -O3 -std=c11 -D_POSIX_C_SOURCE=200809L $(DARWIN_CFLAGS) -pthread -Wall -Wextra -Wno-unused-parameter
 CFLAGS += -Izx0_compressor -Izx0_decompressor -Ilz0 -DLZ0_VERSION=\"$(VERSION)\"
 
 ZX0_SRC = zx0_compressor/compress.c zx0_compressor/optimize.c \
@@ -16,7 +16,7 @@ ZX0_SRC = zx0_compressor/compress.c zx0_compressor/optimize.c \
 # and other targets fall back to the portable C tier in lz0_simd.c).
 LZ0_SIMD_SRC = lz0/lz0_simd.c lz0/lz0_simd_x86_64.S lz0/lz0_simd_arm64.S lz0/lz0_simd_riscv64.S
 
-LZ0_SRC = lz0/lz0_cost.c lz0/lz0_find.c lz0/lz0_sa.c lz0/lz0_bt.c lz0/lz0_parse.c \
+LZ0_SRC = lz0/lz0_cost.c lz0/lz0_detect.c lz0/lz0_find.c lz0/lz0_sa.c lz0/lz0_bt.c lz0/lz0_parse.c \
           lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c \
           $(LZ0_SIMD_SRC)
 
@@ -319,8 +319,8 @@ tests/test_simd: tests/test_simd.c $(LZ0_SIMD_SRC) lz0/lz0_simd.h
 simd: tests/test_simd
 	./tests/test_simd
 
-tests/test_sa_probe: tests/test_sa_probe.c lz0/lz0_cost.c lz0/lz0_parse.c lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c $(LZ0_SIMD_SRC)
-	$(CC) $(CFLAGS) -o $@ tests/test_sa_probe.c lz0/lz0_cost.c lz0/lz0_parse.c lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c $(LZ0_SIMD_SRC) -lm
+tests/test_sa_probe: tests/test_sa_probe.c lz0/lz0_cost.c lz0/lz0_detect.c lz0/lz0_parse.c lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c $(LZ0_SIMD_SRC)
+	$(CC) $(CFLAGS) -o $@ tests/test_sa_probe.c lz0/lz0_cost.c lz0/lz0_detect.c lz0/lz0_parse.c lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c $(LZ0_SIMD_SRC) -lm
 
 sa_probe: tests/test_sa_probe
 	./tests/test_sa_probe
@@ -447,7 +447,7 @@ test_arm64: lz0/lz0dec_arm64.S lz0/lz0dec_fast_arm64.S lz0/lz0dec_tiny_arm64.S l
 	$(ARM64_EMU) ./tests/test_guard_arm64
 	$(ARM64_CC) $(ARM64_CFLAGS) -o tests/test_simd_arm64 tests/test_simd.c $(LZ0_SIMD_SRC)
 	$(ARM64_EMU) ./tests/test_simd_arm64 50000
-	$(ARM64_CC) $(ARM64_CFLAGS) -Wno-unused-parameter -o tests/test_sa_probe_arm64 tests/test_sa_probe.c lz0/lz0_cost.c lz0/lz0_parse.c lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c $(LZ0_SIMD_SRC) -lm
+	$(ARM64_CC) $(ARM64_CFLAGS) -Wno-unused-parameter -o tests/test_sa_probe_arm64 tests/test_sa_probe.c lz0/lz0_cost.c lz0/lz0_detect.c lz0/lz0_parse.c lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c $(LZ0_SIMD_SRC) -lm
 	$(ARM64_EMU) ./tests/test_sa_probe_arm64
 	$(ARM64_CC) $(ARM64_CFLAGS) -o tests/test_limits_arm64 tests/test_limits.c $(LZ0_SRC) $(ARM64_DEC_SRC)
 	$(ARM64_EMU) ./tests/test_limits_arm64
@@ -479,7 +479,7 @@ test_riscv64: lz0/lz0dec_riscv64.S lz0/lz0dec_fast_riscv64.S lz0/lz0dec_tiny_ris
 	$(RISCV64_EMU_V) ./tests/test_simd_riscv64 20000
 	$(RISCV64_EMU_V) ./tests/test_vectors_riscv64
 	$(RISCV64_EMU_V) ./tests/test_fuzz_riscv64
-	$(RISCV64_CC) $(RISCV64_CFLAGS) -Wno-unused-parameter -o tests/test_sa_probe_riscv64 tests/test_sa_probe.c lz0/lz0_cost.c lz0/lz0_parse.c lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c $(LZ0_SIMD_SRC) -lm
+	$(RISCV64_CC) $(RISCV64_CFLAGS) -Wno-unused-parameter -o tests/test_sa_probe_riscv64 tests/test_sa_probe.c lz0/lz0_cost.c lz0/lz0_detect.c lz0/lz0_parse.c lz0/lz0_emit.c lz0/lz0_decompress.c lz0/lz0_compress.c lz0/lz0_ultra.c $(LZ0_SIMD_SRC) -lm
 	$(RISCV64_EMU_V) ./tests/test_sa_probe_riscv64
 	$(RISCV64_CC) $(RISCV64_CFLAGS) -o tests/test_limits_riscv64 tests/test_limits.c $(LZ0_SRC) $(RISCV64_DEC_SRC)
 	$(RISCV64_EMU) ./tests/test_limits_riscv64

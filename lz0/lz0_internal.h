@@ -39,6 +39,23 @@ typedef struct {
 #define LZ0_WIN_SHIFT 14
 #define LZ0_WIN_SIZE  (1u << LZ0_WIN_SHIFT)
 
+typedef enum {
+    LZ0_FAM_UNKNOWN = 0,
+    LZ0_FAM_TEXT = 1,
+    LZ0_FAM_COMPRESSED = 2,
+    LZ0_FAM_IMAGE_RAW = 3,
+    LZ0_FAM_AUDIO_PCM = 4,
+    LZ0_FAM_STRUCTURED = 5,
+    LZ0_FAM_EXEC_OBJ = 6
+} lz0_data_family_t;
+
+typedef struct {
+    lz0_data_family_t family;
+    uint32_t hint_bpp;
+    uint32_t hint_stride;
+    uint8_t hint_stereo_16;
+} lz0_buf_profile;
+
 typedef struct {
     uint8_t is_high_entropy;
     uint8_t is_stereo_16;
@@ -83,6 +100,7 @@ typedef struct {
     uint8_t is_stereo_16;
     uint8_t is_high_entropy;
     uint8_t local_tab;
+    uint8_t data_family;
     int num_diag;
     uint32_t diag_offsets[16];
     int n_mru;
@@ -117,6 +135,13 @@ typedef struct {
     uint32_t per_p;
     uint32_t per_lo;
     uint32_t per_end;
+    /* Starting byte within [0, n) for overlapped chunk parsing (0 = full buffer),
+     * total input size in_n when borrowing global SA/wins, and BT slice base. */
+    uint32_t in_n;
+    uint32_t bt_base;
+    uint32_t parse_start;
+    uint8_t borrowed_sa;
+    uint8_t borrowed_wins;
 } lz0_finder;
 
 /* Length of a match already implied by an active periodic segment, or -1. */
@@ -169,8 +194,27 @@ int lz0_next_plateau_last_c(const lz0_config *cfg, int len, int max_len);
 int lz0_next_plateau_new_c(const lz0_config *cfg, int len, int max_len);
 int lz0_next_plateau_lit_c(const lz0_config *cfg, int len, int max_len);
 
+void lz0_opts_from_globals(const lz0_config *cfg, lz0_config *out);
+int lz0_bt_update(lz0_finder *f, uint32_t pos, lz0_match *out, int maxout);
+int lz0_finder_init_prof(lz0_finder *f, const unsigned char *in, uint32_t n,
+                         const lz0_config *cfg, const lz0_buf_profile *ext_prof);
+int lz0_finder_init_sa_master(lz0_finder *f, const unsigned char *in, uint32_t n,
+                              const lz0_config *cfg);
+int lz0_finder_init_worker(lz0_finder *f, const lz0_finder *master, uint32_t start,
+                           uint32_t end, uint32_t bt_warmup);
 int lz0_finder_init(lz0_finder *f, const unsigned char *in, uint32_t n,
                     const lz0_config *cfg);
+void lz0_detect_profile(const unsigned char *in, uint32_t n, lz0_buf_profile *prof);
+int lz0_detect_high_entropy(const unsigned char *in, uint32_t n);
+int lz0_detect_strides(const unsigned char *in, uint32_t n, uint32_t *strides, int max_strides,
+                       int single_window);
+int lz0_detect_strides_win(const unsigned char *win, uint32_t win_sz, uint32_t *strides,
+                           int n_existing, int max_strides);
+uint32_t lz0_win_detect_bpp(const unsigned char *win, uint32_t wlen);
+void lz0_populate_win_diag(lz0_win_info *wi, lz0_data_family_t fam);
+void lz0_detect_apply_win_info(lz0_finder *f, const lz0_win_info *wi);
+int lz0_detect_analyze_windows(lz0_finder *f, const lz0_buf_profile *prof,
+                               lz0_win_info *pre_wins, uint32_t pre_nw);
 int lz0_is_early_incompressible(const unsigned char *in, uint32_t n);
 void lz0_finder_free(lz0_finder *f);
 void lz0_finder_insert_upto(lz0_finder *f, uint32_t pos);

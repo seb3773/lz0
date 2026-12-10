@@ -105,336 +105,6 @@ static int cheap_ml_a(const unsigned char *in, uint32_t cur, uint32_t pos, int m
     return -1;
 }
 
-/* Levier 1: Stride and periodic pattern auto-detection (single window) */
-static int lz0_detect_strides_win(const unsigned char *win, uint32_t win_sz,
-                                  uint32_t *strides, int n_existing, int max_strides) {
-    if (win_sz < 64 || n_existing >= max_strides)
-        return n_existing;
-    uint32_t M = win_sz < 8192 ? win_sz : 8192;
-
-    size_t base_matches = 0, base_total = 0;
-    static const int primes[] = {19, 23, 29, 31};
-    for (int k = 0; k < 4; k++) {
-        int p = primes[k];
-        if (p < (int)M) {
-            uint32_t len = M - (uint32_t)p;
-            base_matches += lz0_simd_count_eq(win + p, win, len, 4);
-            base_total += (len + 3) / 4;
-        }
-    }
-    double baseline = base_total ? (double)base_matches / (double)base_total : 0.05;
-    double thresh = baseline * 2.5;
-    if (thresh < 0.18)
-        thresh = 0.18;
-
-    int n_out = n_existing;
-    uint32_t max_p = (M / 2 < 1024) ? (M / 2) : 1024;
-
-    /* Levier 1: SQLite database page size detection */
-    if (win_sz >= 18 && memcmp(win, "SQLite format 3\0", 16) == 0 && n_out < max_strides) {
-        uint32_t page_sz = ((uint32_t)win[16] << 8) | (uint32_t)win[17];
-        if (page_sz == 1)
-            page_sz = 65536;
-        if (page_sz >= 512 && page_sz <= 65536) {
-            int exists = 0;
-            for (int k = 0; k < n_out; k++) {
-                if (strides[k] == page_sz) { exists = 1; break; }
-            }
-            if (!exists) {
-                strides[n_out++] = page_sz;
-            }
-        }
-    }
-
-    /* Levier 3: Check for TAR container magic (ustar) */
-    if (win_sz >= 512 && n_out < max_strides) {
-        if (memcmp(win + 257, "ustar", 5) == 0) {
-            int exists = 0;
-            for (int k = 0; k < n_out; k++) {
-                if (strides[k] == 512) { exists = 1; break; }
-            }
-            if (!exists) {
-                strides[n_out++] = 512;
-            }
-        }
-    }
-
-    /* Check for MP3 CBR frame strides (e.g. 576, 417, 418, 626, 1044) */
-    static const uint16_t mp3_candidates[] = {
-        384, 417, 418, 576, 626, 627, 835, 836, 1044, 1045
-    };
-    uint32_t best_mp3_stride = 0;
-    int best_mp3_matches = 0;
-    for (int m = 0; m < 10; m++) {
-        uint32_t p = (uint32_t)mp3_candidates[m];
-        if (p + 4 < M) {
-            int sync_matches = 0;
-            for (uint32_t i = p; i + 4 <= M; i++) {
-                if (win[i] == 0xFF && (win[i + 1] & 0xE0) == 0xE0 &&
-                    memcmp(win + i, win + i - p, 4) == 0 &&
-                    ((win[i + 1] >> 3) & 3) != 1 && ((win[i + 1] >> 1) & 3) == 1 &&
-                    ((win[i + 2] >> 4) & 15) != 0 && ((win[i + 2] >> 4) & 15) != 15 &&
-                    ((win[i + 2] >> 2) & 3) != 3) {
-                    sync_matches++;
-                }
-            }
-            if (sync_matches > best_mp3_matches && sync_matches >= 3) {
-                best_mp3_matches = sync_matches;
-                best_mp3_stride = p;
-            }
-        }
-    }
-    if (best_mp3_stride > 0 && n_out < max_strides) {
-        int exists = 0;
-        for (int k = 0; k < n_out; k++) {
-            if (strides[k] == best_mp3_stride) { exists = 1; break; }
-        }
-        if (!exists) {
-            strides[n_out++] = best_mp3_stride;
-        }
-    }
-
-    /* Check for Ogg container page strides (OggS) */
-    uint32_t last_oggs = 0;
-    int oggs_count = 0;
-    uint32_t oggs_stride = 0;
-    for (uint32_t i = 0; i + 4 <= M; i++) {
-        if (win[i] == 'O' && win[i + 1] == 'g' && win[i + 2] == 'g' && win[i + 3] == 'S') {
-            if (oggs_count > 0 && oggs_stride == 0) {
-                oggs_stride = i - last_oggs;
-            }
-            last_oggs = i;
-            oggs_count++;
-        }
-    }
-    if (oggs_stride >= 64 && oggs_stride <= 16384 && n_out < max_strides) {
-        int exists = 0;
-        for (int k = 0; k < n_out; k++) {
-            if (strides[k] == oggs_stride) { exists = 1; break; }
-        }
-        if (!exists) {
-            strides[n_out++] = oggs_stride;
-        }
-    }
-
-    typedef struct {
-        uint32_t p;
-        double rate;
-    } cand_p_t;
-    cand_p_t cands[1024];
-    int n_cands = 0;
-
-    for (uint32_t p = 2; p <= max_p; p++) {
-        uint32_t step = (p <= 32) ? 1 : 2;
-        uint32_t len = M - p; /* p <= M / 2 */
-        size_t matches = lz0_simd_count_eq(win + p, win, len, step);
-        size_t total = (len + step - 1) / step;
-        double rate = total ? (double)matches / (double)total : 0;
-        if (rate >= thresh && n_cands < 1024) {
-            cands[n_cands].p = p;
-            cands[n_cands].rate = rate;
-            n_cands++;
-        }
-    }
-
-    /* Levier 1: Large stride candidates (database pages, uncompressed video pitches) */
-    if (win_sz >= 8192) {
-        static const uint32_t large_candidates[] = {2048, 4096, 5760, 7680, 8192};
-        for (int lc = 0; lc < 5; lc++) {
-            uint32_t p = large_candidates[lc];
-            if (win_sz >= p + 2048) {
-                uint32_t test_len = win_sz - p;
-                if (test_len > 32768)
-                    test_len = 32768;
-                size_t matches = lz0_simd_count_eq(win + p, win, test_len, 4);
-                size_t total = (test_len + 3) / 4;
-                double rate = total ? (double)matches / (double)total : 0;
-                if (rate >= thresh && n_cands < 1024) {
-                    cands[n_cands].p = p;
-                    cands[n_cands].rate = rate;
-                    n_cands++;
-                }
-            }
-        }
-    }
-
-    /* Sort candidates by correlation rate descending to prioritize dominant stride */
-    for (int i = 0; i < n_cands - 1; i++) {
-        for (int j = i + 1; j < n_cands; j++) {
-            if (cands[j].rate > cands[i].rate) {
-                cand_p_t tmp = cands[i];
-                cands[i] = cands[j];
-                cands[j] = tmp;
-            }
-        }
-    }
-
-    for (int i = 0; i < n_cands && n_out < max_strides; i++) {
-        uint32_t p = cands[i].p;
-        int exists = 0;
-        for (int k = 0; k < n_out; k++) {
-            uint32_t s = strides[k];
-            if (s > 0) {
-                if (p == s) {
-                    exists = 1;
-                    break;
-                }
-                if (p > s && (p % s == 0) && (p / s <= 8)) {
-                    exists = 1;
-                    break;
-                }
-                if (s > p && (s % p == 0) && (s / p <= 8)) {
-                    exists = 1;
-                    break;
-                }
-            }
-        }
-        if (!exists) {
-            strides[n_out++] = p;
-        }
-    }
-    return n_out;
-}
-
-int lz0_legacy_single_window_scan = 0;
-
-/* Multi-window stride scanning across the entire buffer */
-static int lz0_detect_strides(const unsigned char *in, uint32_t n, uint32_t *strides, int max_strides,
-                              int single_window) {
-    if (n < 64 || max_strides <= 0)
-        return 0;
-    int n_out = 0;
-    /* Window 0 at the start */
-    n_out = lz0_detect_strides_win(in, n, strides, 0, max_strides);
-
-    if (single_window)
-        return n_out;
-
-    /* For buffers > 32 KB (e.g. multi-resource blobs), sample additional windows */
-    if (n > 32768 && n_out < max_strides) {
-        uint32_t step = n / 4;
-        if (step < 32768)
-            step = 32768;
-        for (uint32_t off = step; off < n && n_out < max_strides; off += step) {
-            n_out = lz0_detect_strides_win(in + off, n - off, strides, n_out, max_strides);
-        }
-    }
-    return n_out;
-}
-
-static int lz0_detect_high_entropy(const unsigned char *in, uint32_t n) {
-    if (n < 1024)
-        return 0;
-    size_t sample = n < 16384 ? n : 16384;
-    uint32_t counts[256] = {0};
-    for (size_t i = 0; i < sample; i++)
-        counts[in[i]]++;
-    int distinct = 0;
-    uint32_t max_c = 0;
-    for (int i = 0; i < 256; i++) {
-        if (counts[i] > 0)
-            distinct++;
-        if (counts[i] > max_c)
-            max_c = counts[i];
-    }
-    return (distinct >= 250 && (uint64_t)max_c * 1000u < (uint64_t)sample * 18u);
-}
-
-static inline void win_add_diag_offset(lz0_win_info *wi, uint32_t off) {
-    if (off < 2 || wi->num_diag >= 16)
-        return;
-    for (int i = 0; i < (int)wi->num_diag; i++) {
-        if (wi->diag_offsets[i] == off)
-            return;
-    }
-    wi->diag_offsets[wi->num_diag++] = off;
-}
-
-static void lz0_populate_win_diag(lz0_win_info *wi) {
-    wi->bpp = 0;
-    wi->is_stereo_16 = 0;
-    wi->num_diag = 0;
-    for (int i = 0; i < (int)wi->num_strides; i++) {
-        uint32_t s = wi->strides[i];
-        if (s >= 2 && s <= 8 && wi->bpp == 0)
-            wi->bpp = s;
-        if (s == 4)
-            wi->is_stereo_16 = 1;
-    }
-    if (wi->bpp > 0) {
-        uint32_t bpp = wi->bpp;
-        for (int s = 0; s < (int)wi->num_strides && wi->num_diag < 12; s++) {
-            uint32_t stride = wi->strides[s];
-            if (stride >= 64 && stride > 2 * bpp) {
-                /* Row 1 diagonals */
-                win_add_diag_offset(wi, stride - bpp);
-                win_add_diag_offset(wi, stride + bpp);
-                if (stride > 4 * bpp) {
-                    win_add_diag_offset(wi, stride - 2 * bpp);
-                    win_add_diag_offset(wi, stride + 2 * bpp);
-                }
-                /* Row 2 diagonals */
-                win_add_diag_offset(wi, 2 * stride - bpp);
-                win_add_diag_offset(wi, 2 * stride + bpp);
-                if (stride > 4 * bpp) {
-                    win_add_diag_offset(wi, 2 * stride - 2 * bpp);
-                    win_add_diag_offset(wi, 2 * stride + 2 * bpp);
-                }
-            }
-        }
-        if (wi->is_stereo_16) {
-            win_add_diag_offset(wi, 2);
-            win_add_diag_offset(wi, 6);
-        }
-    } else if (!wi->is_high_entropy && wi->num_strides > 0) {
-        /* Piste E: Skewed strides & column offsets for tabular and structured data */
-        for (int s = 0; s < (int)wi->num_strides && wi->num_diag < 12; s++) {
-            uint32_t stride = wi->strides[s];
-            if (stride >= 16 && stride <= 4096) {
-                win_add_diag_offset(wi, stride - 1);
-                win_add_diag_offset(wi, stride + 1);
-                win_add_diag_offset(wi, stride - 2);
-                win_add_diag_offset(wi, stride + 2);
-                win_add_diag_offset(wi, stride - 3);
-                win_add_diag_offset(wi, stride + 3);
-                win_add_diag_offset(wi, stride - 4);
-                win_add_diag_offset(wi, stride + 4);
-            }
-        }
-    }
-}
-
-static uint32_t lz0_win_detect_bpp(const unsigned char *win, uint32_t wlen) {
-    uint32_t m = wlen < 4096u ? wlen : 4096u;
-    if (m < 128u)
-        return 0;
-    double best_rate = 0.18;
-    uint32_t best_p = 0;
-    for (uint32_t p = 2u; p <= 8u; p++) {
-        uint32_t cmp_len = m - p;
-        size_t matches = lz0_simd_count_eq(win + p, win, cmp_len, 1u);
-        double rate = (double)matches / (double)cmp_len;
-        if (rate > best_rate) {
-            best_rate = rate;
-            best_p = p;
-        }
-    }
-    return best_p;
-}
-
-static void lz0_apply_win_info(lz0_finder *f, const lz0_win_info *wi) {
-    f->is_high_entropy = wi->is_high_entropy;
-    f->is_stereo_16 = wi->is_stereo_16;
-    f->local_tab = wi->local_tab;
-    f->bpp = wi->bpp;
-    f->num_strides = wi->num_strides;
-    for (int i = 0; i < (int)wi->num_strides; i++)
-        f->strides[i] = wi->strides[i];
-    f->num_diag = wi->num_diag;
-    for (int i = 0; i < (int)wi->num_diag; i++)
-        f->diag_offsets[i] = wi->diag_offsets[i];
-}
-
 static inline void lz0_finder_sync_win(lz0_finder *f, uint32_t pos) {
     if (!f->wins || f->n_wins == 0)
         return;
@@ -444,92 +114,38 @@ static inline void lz0_finder_sync_win(lz0_finder *f, uint32_t pos) {
     if (w == f->cur_win)
         return;
     f->cur_win = w;
-    lz0_apply_win_info(f, &f->wins[w]);
+    lz0_detect_apply_win_info(f, &f->wins[w]);
 }
 
-int lz0_is_early_incompressible(const unsigned char *in, uint32_t n) {
-    if (!in || n < 4096u)
+static int alloc_bt_slice(lz0_finder *f, uint32_t bt_base, uint32_t end_n) {
+    if (f->opts.bt_depth <= 0 || end_n <= bt_base)
         return 0;
-    lz0_simd_init();
-
-    /* 1. Every 4 KiB slice (plus overlapping tail if needed) must have flat byte
-     * distribution and almost no 4-byte constant runs. */
-    uint32_t total_r4 = 0;
-    uint32_t max_total_r4 = 4u + (n >> 18);
-    for (uint32_t off = 0; off < n; off += 4096u) {
-        const unsigned char *s = in + off;
-        uint32_t slen = n - off;
-        if (slen > 4096u) {
-            slen = 4096u;
-        } else if (slen < 1024u) {
-            /* Short unaligned tail: re-check the final 4 KiB window and finish. */
-            s = in + n - 4096u;
-            slen = 4096u;
-        }
-        uint32_t counts[256] = {0};
-        for (uint32_t j = 0; j < slen; j++)
-            counts[s[j]]++;
-        int distinct = 0;
-        uint32_t max_c = 0;
-        for (int i = 0; i < 256; i++) {
-            if (counts[i] > 0)
-                distinct++;
-            if (counts[i] > max_c)
-                max_c = counts[i];
-        }
-        if (distinct < 250 || (uint64_t)max_c * 1000u >= (uint64_t)slen * 18u)
-            return 0;
-
-        uint32_t local_r4 = 0;
-        for (uint32_t j = 0; j + 3u < slen; j++) {
-            if (s[j] == s[j + 1] && s[j] == s[j + 2] && s[j] == s[j + 3])
-                local_r4++;
-        }
-        total_r4 += local_r4;
-        if (local_r4 >= 3u || total_r4 >= max_total_r4)
-            return 0;
-        if (n - off < 4096u)
-            break;
-    }
-
-    /* 2. Reject periodic byte correlations (noisy PCM audio or raw RGB raster). */
-    for (uint32_t p = 2u; p <= 16u; p++) {
-        uint32_t len = 4096u - p;
-        if (lz0_simd_count_eq(in + p, in, len, 1u) * 10u >= len)
-            return 0;
-    }
-
-    /* 3. Content-defined 4-byte anchor sampling (modulo-aliasing free for any
-     * period, catching periodic waveforms and duplicated compressed/random chunks). */
-    uint32_t ht[4096];
-    memset(ht, 0, sizeof(ht));
-    uint32_t hits6 = 0;
-    uint32_t max_hits6 = (n >> 14) + 3u;
-    for (uint32_t pos = 0; pos + 12u <= n; pos++) {
-        uint32_t v;
-        memcpy(&v, in + pos, 4u);
-        uint32_t h = v * 0x9E3779B1u;
-        if ((h & 31u) != 0)
-            continue;
-        uint32_t slot = (h >> 20) & 4095u;
-        uint32_t prev1 = ht[slot];
-        if (prev1) {
-            uint32_t prev = prev1 - 1u;
-            if (memcmp(in + prev, in + pos, 6u) == 0) {
-                if (memcmp(in + prev, in + pos, 12u) == 0)
-                    return 0;
-                hits6++;
-                if (hits6 > max_hits6)
-                    return 0;
-            }
-        }
-        ht[slot] = pos + 1u;
-    }
-    return 1;
+    uint32_t span = end_n - bt_base;
+    f->bt_depth = f->opts.bt_depth;
+    int bhb = 11;
+    int max_bhb = (span < 262144u) ? 16 : 21;
+    while (bhb < max_bhb && (1u << bhb) < span)
+        bhb++;
+    f->bt_hbits = bhb;
+    int bh2b = 11;
+    while (bh2b < 16 && (1u << bh2b) < span)
+        bh2b++;
+    f->bt_h2bits = bh2b;
+    f->bt_son = (uint32_t *)malloc((size_t)span * 2u * sizeof(uint32_t));
+    f->bt_head = (uint32_t *)malloc(((size_t)1 << bhb) * sizeof(uint32_t));
+    f->bt_head2 = (uint32_t *)malloc(((size_t)1 << bh2b) * sizeof(uint32_t));
+    if (!f->bt_son || !f->bt_head || !f->bt_head2)
+        return -1;
+    memset(f->bt_head, 0xff, ((size_t)1 << bhb) * sizeof(uint32_t));
+    memset(f->bt_head2, 0xff, ((size_t)1 << bh2b) * sizeof(uint32_t));
+    f->bt_base = bt_base;
+    f->bt_next = bt_base;
+    return 0;
 }
 
-int lz0_finder_init(lz0_finder *f, const unsigned char *in, uint32_t n,
-                    const lz0_config *cfg) {
+static int lz0_finder_init_core(lz0_finder *f, const unsigned char *in, uint32_t n,
+                                const lz0_config *cfg, const lz0_buf_profile *ext_prof,
+                                int alloc_bt) {
     memset(f, 0, sizeof(*f));
     lz0_simd_init();
     lz0_opts_from_globals(cfg, &f->opts);
@@ -537,6 +153,7 @@ int lz0_finder_init(lz0_finder *f, const unsigned char *in, uint32_t n,
         f->census = lz0_sdp_census_out;
     f->in = in;
     f->n = n;
+    f->in_n = n;
     f->min_match = f->opts.min_match < 2 ? 2 : f->opts.min_match;
     f->max_chain = f->opts.max_chain < 1 ? 1 : f->opts.max_chain;
     f->max_candidates = f->opts.max_candidates < 1 ? 1 : f->opts.max_candidates;
@@ -572,6 +189,35 @@ int lz0_finder_init(lz0_finder *f, const unsigned char *in, uint32_t n,
         lz0_sa_build_ms = 0;
     int need_hash = (f->opts.sa_hybrid != 0) || (f->opts.sa_win <= 0);
     int need_sa = (f->opts.sa_win > 0);
+    uint32_t pre_nw = 0;
+    lz0_win_info *pre_wins = NULL;
+    if (n > LZ0_WIN_SIZE && !f->opts.legacy_single_window_scan) {
+        pre_nw = (n + LZ0_WIN_SIZE - 1u) >> LZ0_WIN_SHIFT;
+        pre_wins = (lz0_win_info *)calloc((size_t)pre_nw, sizeof(lz0_win_info));
+        if (pre_wins) {
+            f->wins = pre_wins;
+            f->n_wins = pre_nw;
+            uint32_t hi_cnt = 0;
+            for (uint32_t w = 0; w < pre_nw; w++) {
+                uint32_t off = w << LZ0_WIN_SHIFT;
+                uint32_t wlen = n - off;
+                if (wlen > LZ0_WIN_SIZE)
+                    wlen = LZ0_WIN_SIZE;
+                uint8_t hi = (wlen >= 1024u)
+                                 ? (uint8_t)lz0_detect_high_entropy(in + off, wlen)
+                                 : (w > 0 ? pre_wins[w - 1u].is_high_entropy : 0);
+                pre_wins[w].is_high_entropy = hi;
+                if (hi)
+                    hi_cnt++;
+            }
+            /* When BT is active and >= 55% of 16 KiB windows are high-entropy
+             * (e.g. mixed PDF/PNG/DOCX/FLAC containers), skip building SA-IS. */
+            if (need_sa && f->opts.bt_depth > 0 && pre_nw >= 4u &&
+                hi_cnt * 100u >= pre_nw * 55u) {
+                need_sa = 0;
+            }
+        }
+    }
     int hb = LZ0_HASH_BITS;
     if (f->opts.sa_win >= 16) {
         hb = 11;
@@ -634,124 +280,92 @@ int lz0_finder_init(lz0_finder *f, const unsigned char *in, uint32_t n,
                 ((lz0_sdp_census *)f->census)->ms_sa_build = f->sa_build_ms;
         }
     }
-    if (f->opts.bt_depth > 0) {
-        f->bt_depth = f->opts.bt_depth;
-        int bhb = 11;
-        int max_bhb = (n < 262144u) ? 16 : 21;
-        while (bhb < max_bhb && (1u << bhb) < n)
-            bhb++;
-        f->bt_hbits = bhb;
-        int bh2b = 11;
-        while (bh2b < 16 && (1u << bh2b) < n)
-            bh2b++;
-        f->bt_h2bits = bh2b;
-        f->bt_son = (uint32_t *)malloc((size_t)n * 2u * sizeof(uint32_t));
-        f->bt_head = (uint32_t *)malloc(((size_t)1 << bhb) * sizeof(uint32_t));
-        f->bt_head2 = (uint32_t *)malloc(((size_t)1 << bh2b) * sizeof(uint32_t));
-        if (!f->bt_son || !f->bt_head || !f->bt_head2) {
-            lz0_finder_free(f);
-            return -1;
-        }
-        memset(f->bt_head, 0xff, ((size_t)1 << bhb) * sizeof(uint32_t));
-        memset(f->bt_head2, 0xff, ((size_t)1 << bh2b) * sizeof(uint32_t));
-        f->bt_next = 0;
+    if (alloc_bt && alloc_bt_slice(f, 0u, n) < 0) {
+        lz0_finder_free(f);
+        return -1;
     }
     f->cur_win = UINT32_MAX;
-    f->wins = NULL;
-    f->n_wins = 0;
     f->num_strides = 0;
     f->bpp = 0;
     f->is_stereo_16 = 0;
     f->is_high_entropy = 0;
     f->num_diag = 0;
 
-    if (n <= LZ0_WIN_SIZE || f->opts.legacy_single_window_scan) {
-        lz0_win_info wi;
-        memset(&wi, 0, sizeof(wi));
-        wi.is_high_entropy = (uint8_t)lz0_detect_high_entropy(in, n);
-        if (f->opts.max_candidates >= 16) {
-            int single_win = f->opts.legacy_single_window_scan;
-            wi.num_strides =
-                (uint8_t)lz0_detect_strides(in, n, wi.strides, single_win ? 4 : 8, single_win);
-            lz0_populate_win_diag(&wi);
-            wi.local_tab = (!wi.is_high_entropy && wi.num_strides > 0 && wi.bpp == 0) ? 1u : 0u;
-        }
-        lz0_apply_win_info(f, &wi);
+    lz0_buf_profile prof;
+    if (ext_prof)
+        prof = *ext_prof;
+    else
+        lz0_detect_profile(in, n, &prof);
+    f->data_family = (uint8_t)prof.family;
+    lz0_detect_analyze_windows(f, &prof, pre_wins, pre_nw);
+    return 0;
+}
+
+int lz0_finder_init_prof(lz0_finder *f, const unsigned char *in, uint32_t n,
+                         const lz0_config *cfg, const lz0_buf_profile *ext_prof) {
+    return lz0_finder_init_core(f, in, n, cfg, ext_prof, 1);
+}
+
+int lz0_finder_init_sa_master(lz0_finder *f, const unsigned char *in, uint32_t n,
+                              const lz0_config *cfg) {
+    return lz0_finder_init_core(f, in, n, cfg, NULL, 0);
+}
+
+int lz0_finder_init_worker(lz0_finder *f, const lz0_finder *master, uint32_t start,
+                           uint32_t end, uint32_t bt_warmup) {
+    memset(f, 0, sizeof(*f));
+    f->opts = master->opts;
+    f->in = master->in;
+    f->n = end;
+    f->in_n = master->n;
+    f->parse_start = start;
+    f->min_match = master->min_match;
+    f->max_chain = master->max_chain;
+    f->max_candidates = master->max_candidates;
+    f->score_k = master->score_k;
+    f->max_states = master->max_states;
+    f->sa = master->sa;
+    f->rank = master->rank;
+    f->lcp = master->lcp;
+    f->sa_n = master->sa_n;
+    f->sa_win = master->sa_win;
+    f->sa_sample = master->sa_sample;
+    f->borrowed_sa = 1;
+    f->wins = master->wins;
+    f->n_wins = master->n_wins;
+    f->borrowed_wins = 1;
+    f->data_family = master->data_family;
+    f->cur_win = UINT32_MAX;
+    if (f->wins && f->n_wins > 0) {
+        lz0_finder_sync_win(f, start < end ? start : 0u);
     } else {
-        uint32_t g_strides[8] = {0};
-        uint8_t g_num_strides = 0;
-        uint32_t g_bpp = 0;
-        if (f->opts.max_candidates >= 16) {
-            g_num_strides = (uint8_t)lz0_detect_strides(in, n, g_strides, 8, 0);
-            for (int i = 0; i < (int)g_num_strides; i++) {
-                if (g_strides[i] >= 2u && g_strides[i] <= 8u && g_bpp == 0)
-                    g_bpp = g_strides[i];
-            }
-        }
-        uint32_t nw = (n + LZ0_WIN_SIZE - 1u) >> LZ0_WIN_SHIFT;
-        lz0_win_info *wins = (lz0_win_info *)calloc((size_t)nw, sizeof(lz0_win_info));
-        if (wins) {
-            for (uint32_t w = 0; w < nw; w++) {
-                uint32_t off = w << LZ0_WIN_SHIFT;
-                uint32_t wlen = n - off;
-                if (wlen > LZ0_WIN_SIZE)
-                    wlen = LZ0_WIN_SIZE;
-                lz0_win_info *wi = &wins[w];
-                wi->is_high_entropy =
-                    (wlen >= 1024u)
-                        ? (uint8_t)lz0_detect_high_entropy(in + off, wlen)
-                        : (w > 0 ? wins[w - 1u].is_high_entropy : 0);
-                if (f->opts.max_candidates >= 16) {
-                    uint32_t local_bpp = lz0_win_detect_bpp(in + off, wlen);
-                    if (local_bpp > 0 && g_bpp == 0) {
-                        /* Local interleaved raster/audio slice missed by global coarse scan */
-                        wi->num_strides = (uint8_t)lz0_detect_strides_win(in + off, wlen,
-                                                                          wi->strides, 0, 8);
-                    } else if (g_bpp > 0 && local_bpp == 0) {
-                        /* Non-raster slice within a buffer that elsewhere contains pixel/audio bpp */
-                        int kept = 0;
-                        for (int i = 0; i < (int)g_num_strides; i++) {
-                            if (g_strides[i] > 8u)
-                                wi->strides[kept++] = g_strides[i];
-                        }
-                        wi->num_strides = (uint8_t)kept;
-                    } else {
-                        wi->num_strides = g_num_strides;
-                        memcpy(wi->strides, g_strides, sizeof(g_strides));
-                    }
-                    lz0_populate_win_diag(wi);
-                    if (!wi->is_high_entropy && wi->bpp == 0 && local_bpp == 0 &&
-                        g_num_strides > 0 && wlen >= 512u) {
-                        uint32_t ls[4];
-                        int ln = lz0_detect_strides_win(in + off, wlen, ls, 0, 4);
-                        for (int k = 0; k < ln; k++) {
-                            if (ls[k] > 8u) {
-                                wi->local_tab = 1u;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            f->wins = wins;
-            f->n_wins = nw;
-            lz0_finder_sync_win(f, 0);
-        } else {
-            lz0_win_info wi;
-            memset(&wi, 0, sizeof(wi));
-            wi.is_high_entropy = (uint8_t)lz0_detect_high_entropy(in, n);
-            wi.num_strides = g_num_strides;
-            memcpy(wi.strides, g_strides, sizeof(g_strides));
-            lz0_populate_win_diag(&wi);
-            wi.local_tab = (!wi.is_high_entropy && wi.num_strides > 0 && wi.bpp == 0) ? 1u : 0u;
-            lz0_apply_win_info(f, &wi);
-        }
+        f->is_high_entropy = master->is_high_entropy;
+        f->is_stereo_16 = master->is_stereo_16;
+        f->local_tab = master->local_tab;
+        f->bpp = master->bpp;
+        f->num_strides = master->num_strides;
+        for (int i = 0; i < master->num_strides; i++)
+            f->strides[i] = master->strides[i];
+        f->num_diag = master->num_diag;
+        for (int i = 0; i < master->num_diag; i++)
+            f->diag_offsets[i] = master->diag_offsets[i];
+    }
+    uint32_t bbase = (start > bt_warmup) ? (start - bt_warmup) : 0u;
+    if (alloc_bt_slice(f, bbase, end) < 0) {
+        lz0_finder_free(f);
+        return -1;
     }
     return 0;
 }
 
+int lz0_finder_init(lz0_finder *f, const unsigned char *in, uint32_t n,
+                    const lz0_config *cfg) {
+    return lz0_finder_init_core(f, in, n, cfg, NULL, 1);
+}
+
 void lz0_finder_free(lz0_finder *f) {
-    free(f->wins);
+    if (!f->borrowed_wins)
+        free(f->wins);
     f->wins = NULL;
     f->n_wins = 0;
     f->cur_win = UINT32_MAX;
@@ -766,9 +380,11 @@ void lz0_finder_free(lz0_finder *f) {
     free(f->head3);
     free(f->head4);
     free(f->jmp);
-    free(f->sa);
-    free(f->rank);
-    free(f->lcp);
+    if (!f->borrowed_sa) {
+        free(f->sa);
+        free(f->rank);
+        free(f->lcp);
+    }
     f->prev = NULL;
     f->head = NULL;
     f->head3 = NULL;
@@ -899,6 +515,8 @@ int lz0_len2_max_off = 32;
 int lz0_rle_tail = 0;
 
 int lz0_is_len2_allowed(const lz0_finder *f, uint32_t off) {
+    if (f && f->is_high_entropy && off > 32u)
+        return 0;
     int max_off = f ? f->opts.len2_max_off : lz0_len2_max_off;
     if (max_off <= 0)
         return 1;
@@ -1678,7 +1296,7 @@ int lz0_find_matches(lz0_finder *f, uint32_t pos, uint32_t last_offset,
             }
         }
     }
-    int do_sa = (f->opts.sa_win > 0 && f->sa && f->rank);
+    int do_sa = (f->opts.sa_win > 0 && f->sa && f->rank && !f->is_high_entropy);
     if (do_sa && f->opts.sa_thresh > 0 && best_len >= f->opts.sa_thresh)
         do_sa = 0;
     if (do_sa)

@@ -22,6 +22,7 @@ fn main() {
 
     let c_files = [
         "lz0_cost.c",
+        "lz0_detect.c",
         "lz0_find.c",
         "lz0_sa.c",
         "lz0_bt.c",

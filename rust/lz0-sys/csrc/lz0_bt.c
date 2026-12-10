@@ -32,19 +32,22 @@ int lz0_bt_update(lz0_finder *f, uint32_t pos, lz0_match *out, int maxout) {
             }
         }
     }
+    const uint32_t bt_base = f->bt_base;
     if (pos + 2 >= n) {
-        f->bt_son[2 * pos] = f->bt_son[2 * pos + 1] = LZ0_CHAIN_NIL;
+        f->bt_son[2u * (pos - bt_base)] = f->bt_son[2u * (pos - bt_base) + 1u] = LZ0_CHAIN_NIL;
         return nout;
     }
     uint32_t h = bt_hash(f, in + pos);
+    if (pos + 3 < n)
+        __builtin_prefetch(&f->bt_head[bt_hash(f, in + pos + 1)], 0, 3);
     uint32_t cur = f->bt_head[h];
     f->bt_head[h] = pos;
-    uint32_t *p0 = &f->bt_son[2 * pos + 1];
-    uint32_t *p1 = &f->bt_son[2 * pos];
+    uint32_t *p0 = &f->bt_son[2u * (pos - bt_base) + 1u];
+    uint32_t *p1 = &f->bt_son[2u * (pos - bt_base)];
     int len0 = 0, len1 = 0;
     int best = nout ? (int)out[0].length : 1;
     int maxl = (int)(n - pos);
-    int depth = f->bt_depth;
+    int depth = (f->is_high_entropy && f->bt_depth > 2) ? 2 : f->bt_depth;
     for (;;) {
         if (cur == LZ0_CHAIN_NIL || depth-- <= 0) {
             *p0 = *p1 = LZ0_CHAIN_NIL;
@@ -76,24 +79,24 @@ int lz0_bt_update(lz0_finder *f, uint32_t pos, lz0_match *out, int maxout) {
                 }
             }
             if (len >= maxl) {
-                *p1 = f->bt_son[2 * cur];
-                *p0 = f->bt_son[2 * cur + 1];
+                *p1 = f->bt_son[2u * (cur - bt_base)];
+                *p0 = f->bt_son[2u * (cur - bt_base) + 1u];
                 break;
             }
         }
         if (len >= maxl) {
-            *p1 = f->bt_son[2 * cur];
-            *p0 = f->bt_son[2 * cur + 1];
+            *p1 = f->bt_son[2u * (cur - bt_base)];
+            *p0 = f->bt_son[2u * (cur - bt_base) + 1u];
             break;
         }
         if (in[cur + len] < in[pos + len]) {
             *p1 = cur;
-            p1 = &f->bt_son[2 * cur + 1];
+            p1 = &f->bt_son[2u * (cur - bt_base) + 1u];
             cur = *p1;
             len1 = len;
         } else {
             *p0 = cur;
-            p0 = &f->bt_son[2 * cur];
+            p0 = &f->bt_son[2u * (cur - bt_base)];
             cur = *p0;
             len0 = len;
         }

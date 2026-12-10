@@ -493,17 +493,18 @@ static void sdp_emit_new2(const lz0_finder *f, sdp_st *st, uint8_t *ns, uint32_t
  * Two walks of the predecessor chain: the first validates it and counts the
  * tokens, the second writes them back to front straight into the token list,
  * so no reversed copy of up to n tokens is ever allocated. */
-static int sdp_backtrack(const sdp_st *st, const uint8_t *ns, uint32_t n, lz0_toklist *tl) {
-    if (ns[n] == 0)
+static int sdp_backtrack(const sdp_st *st, const uint8_t *ns, uint32_t s0, uint32_t m_len,
+                         lz0_toklist *tl) {
+    if (ns[m_len] == 0)
         return -1;
     int best = 0;
-    const sdp_st *endrow = st + (size_t)n * 2u;
-    for (int s = 1; s < ns[n]; s++) {
+    const sdp_st *endrow = st + (size_t)m_len * 2u;
+    for (int s = 1; s < ns[m_len]; s++) {
         if (endrow[s].cost < endrow[best].cost)
             best = s;
     }
     uint32_t m = 0;
-    uint32_t p = n;
+    uint32_t p = m_len;
     uint32_t slot = (uint32_t)best;
     while (p > 0) {
         uint32_t prev = sdp_pp_pos(st[(size_t)p * 2u + slot].pp);
@@ -516,12 +517,12 @@ static int sdp_backtrack(const sdp_st *st, const uint8_t *ns, uint32_t n, lz0_to
     lz0_token *out = lz0_toklist_extend(tl, m);
     if (!out)
         return -1;
-    p = n;
+    p = m_len;
     slot = (uint32_t)best;
     for (uint32_t k = m; k-- > 0;) {
         const sdp_st *cur = &st[(size_t)p * 2u + slot];
         uint32_t prev = sdp_pp_pos(cur->pp);
-        out[k].pos = prev;
+        out[k].pos = s0 + prev;
         out[k].length = p - prev;
         out[k].offset = (cur->key & SDP_LIT_FLAG) ? 0 : cur->key;
         slot = sdp_pp_slot(cur->pp);
@@ -532,31 +533,46 @@ static int sdp_backtrack(const sdp_st *st, const uint8_t *ns, uint32_t n, lz0_to
 
 static int lz0_parse_sdp_k2(lz0_finder *f, lz0_toklist *tl) {
     uint32_t n = f->n;
+    uint32_t s0 = f->parse_start;
+    if (s0 >= n)
+        return -1;
+    uint32_t m_len = n - s0;
     /* prev_pos shares its word with the slot bit, offsets with the literal flag */
-    if (n >= SDP_PP_SLOT)
+    if (m_len >= SDP_PP_SLOT)
         return -1;
     lz0_sdp_census *cen = (lz0_sdp_census *)f->census;
-    sdp_st *st = (sdp_st *)malloc((size_t)(n + 1) * 2u * sizeof(sdp_st));
-    uint8_t *ns = (uint8_t *)calloc((size_t)(n + 1), sizeof(uint8_t));
+    sdp_st *st = (sdp_st *)malloc((size_t)(m_len + 1) * 2u * sizeof(sdp_st));
+    uint8_t *ns = (uint8_t *)calloc((size_t)(m_len + 1), sizeof(uint8_t));
     if (!st || !ns) {
         free(st);
         free(ns);
         return -1;
     }
-    sdp_store(&st[0], LZ0_INITIAL_OFFSET, 0, 0, 0);
+    if (s0 > 0) {
+        lz0_finder_insert_upto(f, s0);
+        if (f->bt_son) {
+            while (f->bt_next < s0)
+                lz0_bt_update(f, f->bt_next++, NULL, 0);
+        }
+    }
+    uint32_t init_off = (s0 > 0) ? 0u : LZ0_INITIAL_OFFSET;
+    sdp_store(&st[0], init_off, 0, 0, 0);
     /* rows are only read below their live count; clearing the rest of the
      * first two rows keeps GCC's -Wmaybe-uninitialized analysis quiet */
-    memset(&st[1], 0, (n >= 1 ? 3u : 1u) * sizeof(sdp_st));
+    memset(&st[1], 0, (m_len >= 1 ? 3u : 1u) * sizeof(sdp_st));
     ns[0] = 1;
     double ms_insert = 0, ms_find = 0, ms_trans = 0;
     double ms_lit = 0, ms_lastlen = 0, ms_last = 0, ms_new = 0;
     int timed = cen != NULL;
 
     /* 10 bits (flag + elias(1) + 8) in v0.4.0; hoisted for other codes */
-    const int lit1 = f->opts.len_code == 3 ? 10 : lz0_cost_literal_c(&f->opts, 1);
+    const int is_len3 = (f->opts.len_code == 3);
+    const int lit1 = is_len3 ? 10 : lz0_cost_literal_c(&f->opts, 1);
+    const unsigned char *in = f->in;
     lz0_match cands[64];
-    for (uint32_t i = 0; i < n; i++) {
-        int nsi = ns[i];
+    for (uint32_t rel = 0; rel < m_len; rel++) {
+        uint32_t i = s0 + rel;
+        int nsi = ns[rel];
         if (nsi == 0)
             continue;
         double t0 = timed ? sdp_now_ms() : 0;
@@ -565,10 +581,10 @@ static int lz0_parse_sdp_k2(lz0_finder *f, lz0_toklist *tl) {
         int max_left = (int)(n - i);
         int dummy = 0;
         int nc = 0;
-        if (i > 0)
+        if (i > s0)
             nc = lz0_find_matches(f, i, 0, cands, &dummy);
         double t2 = timed ? sdp_now_ms() : 0;
-        sdp_st *row = st + (size_t)i * 2u;
+        sdp_st *row = st + (size_t)rel * 2u;
         for (int s = 0; s < nsi; s++) {
             const sdp_st *cur = &row[s];
             uint32_t key = cur->key;
@@ -578,31 +594,42 @@ static int lz0_parse_sdp_k2(lz0_finder *f, lz0_toklist *tl) {
             uint8_t slot = (uint8_t)s;
             double tl0 = timed ? sdp_now_ms() : 0;
             if (!can_last && max_left >= 1) {
-                sdp_relax2_lit(st + (size_t)(i + 1) * 2u, &ns[i + 1], key | SDP_LIT_FLAG,
-                               cost + lit1, i, slot, i + 1);
+                sdp_relax2_lit(st + (size_t)(rel + 1) * 2u, &ns[rel + 1], key | SDP_LIT_FLAG,
+                               cost + lit1, rel, slot, rel + 1);
                 if (cen)
                     cen->n_trans_lit++;
             }
             /* a literal-run state (tok_off == 0) extends its run from the
-             * origin: tok_len = i - prev_pos (always >= 1 here) */
+             * origin: tok_len = rel - opos (always >= 1 here) */
             uint32_t opos = sdp_pp_pos(cur->pp);
-            if (can_last && max_left >= 1 && opos < i) {
+            if (can_last && max_left >= 1 && opos < rel) {
                 uint8_t oslot = sdp_pp_slot(cur->pp);
                 const sdp_st *origin = &st[(size_t)opos * 2u + oslot];
-                sdp_relax2_lit(st + (size_t)(i + 1) * 2u, &ns[i + 1], key,
-                               origin->cost + lz0_cost_literal_c(&f->opts, (int)(i - opos + 1)),
-                               opos, oslot, i + 1);
+                int lrun = (int)(rel - opos + 1);
+#if defined(__GNUC__) || defined(__clang__)
+                int lc = is_len3
+                             ? (1 + (((32 - __builtin_clz((unsigned)lrun)) << 1) - 1) + (lrun << 3))
+                             : lz0_cost_literal_c(&f->opts, lrun);
+#else
+                int lc = lz0_cost_literal_c(&f->opts, lrun);
+#endif
+                sdp_relax2_lit(st + (size_t)(rel + 1) * 2u, &ns[rel + 1], key,
+                               origin->cost + lc, opos, oslot, rel + 1);
                 if (cen)
                     cen->n_trans_lit++;
             }
             double tl1 = timed ? sdp_now_ms() : 0;
-            if (can_last) {
-                int L = lz0_find_last_len(f, i, last_off);
+            if (can_last &&
+                (timed || (last_off >= 1u && last_off <= i && in[i] == in[i - last_off]))) {
+                int L = timed
+                            ? lz0_find_last_len(f, i, last_off)
+                            : (1 + lz0_simd_matchlen(in + i + 1, in + i - last_off + 1,
+                                                     max_left - 1));
                 if (L > max_left)
                     L = max_left;
                 double tl2 = timed ? sdp_now_ms() : 0;
                 if (L >= 1)
-                    sdp_emit_last2(f, st, ns, i, L, last_off, cost, slot);
+                    sdp_emit_last2(f, st, ns, rel, L, last_off, cost, slot);
                 if (timed) {
                     ms_lastlen += tl2 - tl1;
                     ms_last += sdp_now_ms() - tl2;
@@ -611,7 +638,7 @@ static int lz0_parse_sdp_k2(lz0_finder *f, lz0_toklist *tl) {
             if (timed)
                 ms_lit += tl1 - tl0;
         }
-        if (i > 0) {
+        if (i > s0) {
             double tn0 = timed ? sdp_now_ms() : 0;
             int b = 0;
             if (nsi > 1 && row[1].cost < row[0].cost)
@@ -635,7 +662,7 @@ static int lz0_parse_sdp_k2(lz0_finder *f, lz0_toklist *tl) {
                 }
                 if (cen)
                     cen->n_emit_new++;
-                sdp_emit_new2(f, st, ns, i, L, off, row[src].cost, (uint8_t)src);
+                sdp_emit_new2(f, st, ns, rel, L, off, row[src].cost, (uint8_t)src);
             }
             if (timed)
                 ms_new += sdp_now_ms() - tn0;
@@ -655,8 +682,8 @@ static int lz0_parse_sdp_k2(lz0_finder *f, lz0_toklist *tl) {
     }
     double t_back0 = timed ? sdp_now_ms() : 0;
     if (cen) {
-        cen->n_pos = n;
-        cen->ram = lz0_ram_sdp(n, 2);
+        cen->n_pos = m_len;
+        cen->ram = lz0_ram_sdp(m_len, 2);
         cen->ms_insert = ms_insert;
         cen->ms_find = ms_find;
         cen->ms_trans = ms_trans;
@@ -664,13 +691,13 @@ static int lz0_parse_sdp_k2(lz0_finder *f, lz0_toklist *tl) {
         cen->ms_trans_lastlen = ms_lastlen;
         cen->ms_trans_last = ms_last;
         cen->ms_trans_new = ms_new;
-        if (ns[n] > 0) {
-            cen->sum_states += (uint64_t)ns[n];
-            if ((uint32_t)ns[n] > cen->max_states)
-                cen->max_states = (uint32_t)ns[n];
+        if (ns[m_len] > 0) {
+            cen->sum_states += (uint64_t)ns[m_len];
+            if ((uint32_t)ns[m_len] > cen->max_states)
+                cen->max_states = (uint32_t)ns[m_len];
         }
     }
-    int rc = sdp_backtrack(st, ns, n, tl);
+    int rc = sdp_backtrack(st, ns, s0, m_len, tl);
     free(st);
     free(ns);
     if (cen && timed)
@@ -898,7 +925,7 @@ static void sdp_emit_new(const lz0_finder *f, sdp_rows *d, uint32_t i, int L, ui
     }
 }
 
-static int sdp_rows_backtrack(const sdp_rows *d, uint32_t n, lz0_toklist *tl) {
+static int sdp_rows_backtrack(const sdp_rows *d, uint32_t s0, uint32_t n, lz0_toklist *tl) {
     const size_t K = (size_t)d->K;
     if (d->ns[n] == 0)
         return -1;
@@ -912,7 +939,7 @@ static int sdp_rows_backtrack(const sdp_rows *d, uint32_t n, lz0_toklist *tl) {
     uint32_t m = 0;
     uint32_t p = n;
     size_t slot = (size_t)best;
-    while (p > 0) {
+    while (p > s0) {
         size_t c = (size_t)p * K + slot;
         uint32_t prev = d->prev_pos[c];
         if (prev >= p)
@@ -942,6 +969,7 @@ static int sdp_rows_backtrack(const sdp_rows *d, uint32_t n, lz0_toklist *tl) {
 
 int lz0_parse_sdp(lz0_finder *f, lz0_toklist *tl) {
     uint32_t n = f->n;
+    uint32_t s0 = f->parse_start;
     int K = f->max_states > 0 ? f->max_states : 2;
     if (K > 32)
         K = 32;
@@ -955,7 +983,7 @@ int lz0_parse_sdp(lz0_finder *f, lz0_toklist *tl) {
     if (!f->census && n <= 0x00ffffffu)
         return lz0_parse_ultra_sdp(f, tl);
     /* offsets must leave room for the literal flag in the packed key */
-    if (n >= SDP_LIT_FLAG)
+    if (n >= SDP_LIT_FLAG || s0 >= n)
         return -1;
     lz0_sdp_census *cen = (lz0_sdp_census *)f->census;
     sdp_rows d;
@@ -973,17 +1001,26 @@ int lz0_parse_sdp(lz0_finder *f, lz0_toklist *tl) {
         sdp_rows_free(&d);
         return -1;
     }
+    if (s0 > 0) {
+        lz0_finder_insert_upto(f, s0);
+        if (f->bt_son) {
+            while (f->bt_next < s0)
+                lz0_bt_update(f, f->bt_next++, NULL, 0);
+        }
+    }
+    uint32_t init_off = (s0 > 0) ? 0u : LZ0_INITIAL_OFFSET;
     memset(d.worst, 0xff, (size_t)n + 1);
-    d.bloom[0] = sdp_key_bit(LZ0_INITIAL_OFFSET);
-    d.key[0] = LZ0_INITIAL_OFFSET;
-    d.cost[0] = 0;
-    d.prev_pos[0] = 0;
-    d.prev_slot[0] = 0;
-    d.ns[0] = 1;
+    d.bloom[s0] = sdp_key_bit(init_off);
+    size_t sb = (size_t)s0 * (size_t)K;
+    d.key[sb] = init_off;
+    d.cost[sb] = 0;
+    d.prev_pos[sb] = s0;
+    d.prev_slot[sb] = 0;
+    d.ns[s0] = 1;
 
     lz0_match cands[64];
     const int lit1 = (f->opts.len_code == 3) ? 10 : lz0_cost_literal_c(&f->opts, 1);
-    for (uint32_t i = 0; i < n; i++) {
+    for (uint32_t i = s0; i < n; i++) {
         int nsi = d.ns[i];
         if (nsi == 0)
             continue;
@@ -991,7 +1028,7 @@ int lz0_parse_sdp(lz0_finder *f, lz0_toklist *tl) {
         int max_left = (int)(n - i);
         int dummy = 0;
         int nc = 0;
-        if (i > 0)
+        if (i > s0)
             nc = lz0_find_matches(f, i, 0, cands, &dummy);
         size_t base = (size_t)i * (size_t)K;
         const uint32_t *rkey = d.key + base;
@@ -1020,7 +1057,7 @@ int lz0_parse_sdp(lz0_finder *f, lz0_toklist *tl) {
                     sdp_emit_last(f, &d, i, L, last_off, cost, slot, cen);
             }
         }
-        if (i > 0 && nc > 0) {
+        if (i > s0 && nc > 0) {
             int b = 0;
             for (int s2 = 1; s2 < nsi; s2++) {
                 if (rcost[s2] < rcost[b])
@@ -1072,7 +1109,7 @@ int lz0_parse_sdp(lz0_finder *f, lz0_toklist *tl) {
                 cen->max_states = (uint32_t)d.ns[n];
         }
     }
-    int rc = sdp_rows_backtrack(&d, n, tl);
+    int rc = sdp_rows_backtrack(&d, s0, n, tl);
     sdp_rows_free(&d);
     return rc;
 }
