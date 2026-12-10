@@ -78,3 +78,4 @@ core
 # Ultra bench corpus (regenerated via bench/ultra/make_corpus.sh)
 bench/ultra/corpus/
 bench/ext_corpus/
+bench/real_corpus/
