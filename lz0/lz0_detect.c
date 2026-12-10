@@ -790,9 +790,60 @@ int lz0_detect_analyze_windows(lz0_finder *f, const lz0_buf_profile *prof,
                     ? (uint8_t)lz0_detect_high_entropy(in + off, wlen)
                     : (w > 0 ? wins[w - 1u].is_high_entropy : 0);
         }
+
+        /* Re-evaluate family locally on later windows so mixed/concatenated blobs
+         * can recover raw media, structured tables, or text inside a file. */
+        lz0_buf_profile wprof;
+        memset(&wprof, 0, sizeof(wprof));
+        lz0_data_family_t wfam = fam;
+        int win_new_magic = 0;
+        if (w == 0 && prof) {
+            wprof = *prof;
+            wfam = prof->family;
+        } else if (w > 0 && wlen >= 64u) {
+            lz0_detect_profile(in + off, wlen, &wprof);
+            if (wprof.family != LZ0_FAM_UNKNOWN && wprof.family != LZ0_FAM_TEXT) {
+                wfam = wprof.family;
+                win_new_magic = 1;
+            } else if (fam == LZ0_FAM_TEXT || fam == LZ0_FAM_COMPRESSED) {
+                wfam = (wprof.family == LZ0_FAM_TEXT)
+                           ? LZ0_FAM_TEXT
+                           : (wi->is_high_entropy ? LZ0_FAM_COMPRESSED : LZ0_FAM_UNKNOWN);
+            } else if ((fam == LZ0_FAM_IMAGE_RAW || fam == LZ0_FAM_AUDIO_PCM) &&
+                       wprof.family == LZ0_FAM_TEXT) {
+                wfam = LZ0_FAM_TEXT;
+            }
+        }
+
         if (f->opts.max_candidates >= 16) {
-            uint32_t local_bpp = (fam == LZ0_FAM_TEXT) ? 0u : lz0_win_detect_bpp(in + off, wlen);
-            if (local_bpp > 0 && g_bpp == 0) {
+            if (wfam == LZ0_FAM_TEXT) {
+                if (fam == LZ0_FAM_TEXT) {
+                    wi->num_strides = g_num_strides;
+                    memcpy(wi->strides, g_strides, sizeof(g_strides));
+                    lz0_populate_win_diag(wi, LZ0_FAM_TEXT);
+                } else {
+                    wi->num_strides = 0;
+                    wi->bpp = 0;
+                    wi->is_stereo_16 = 0;
+                    wi->num_diag = 0;
+                    wi->local_tab = 0;
+                }
+                continue;
+            }
+
+            uint32_t local_bpp = lz0_win_detect_bpp(in + off, wlen);
+            if (win_new_magic && wprof.hint_bpp >= 2u && wprof.hint_bpp <= 8u && local_bpp == 0u)
+                local_bpp = wprof.hint_bpp;
+
+            if (win_new_magic && (wprof.hint_bpp > 0 || wprof.hint_stride > 0)) {
+                int nws = 0;
+                if (wprof.hint_bpp >= 2u && wprof.hint_bpp <= 8u)
+                    add_unique_stride(wi->strides, &nws, 8, wprof.hint_bpp);
+                if (wprof.hint_stride >= 64u && wprof.hint_stride <= 65536u)
+                    add_unique_stride(wi->strides, &nws, 8, wprof.hint_stride);
+                nws = lz0_detect_strides_win(in + off, wlen, wi->strides, nws, 8);
+                wi->num_strides = (uint8_t)nws;
+            } else if (local_bpp > 0 && (g_bpp == 0 || fam == LZ0_FAM_TEXT || fam == LZ0_FAM_COMPRESSED)) {
                 if (w > 0 && wins[w - 1u].bpp == local_bpp && wins[w - 1u].num_strides > 0) {
                     wi->num_strides = wins[w - 1u].num_strides;
                     memcpy(wi->strides, wins[w - 1u].strides, sizeof(wi->strides));
@@ -838,17 +889,28 @@ int lz0_detect_analyze_windows(lz0_finder *f, const lz0_buf_profile *prof,
                 wi->num_strides = g_num_strides;
                 memcpy(wi->strides, g_strides, sizeof(g_strides));
             }
-            lz0_populate_win_diag(wi, fam);
-            if (prof && prof->hint_stereo_16 && wi->bpp == 4u)
+            lz0_populate_win_diag(wi, wfam);
+            if (wprof.hint_stereo_16 && wi->bpp == 4u)
                 wi->is_stereo_16 = 1u;
-            if (!wi->is_high_entropy && wi->bpp == 0 && local_bpp == 0 &&
-                g_num_strides > 0 && wlen >= 512u) {
-                uint32_t ls[4];
-                int ln = lz0_detect_strides_win(in + off, wlen, ls, 0, 4);
+            if (!wi->is_high_entropy && wi->bpp == 0 && local_bpp == 0 && wlen >= 512u &&
+                (g_num_strides > 0 || wfam == LZ0_FAM_UNKNOWN || win_new_magic)) {
+                uint32_t ls[8];
+                int ln = lz0_detect_strides_win(in + off, wlen, ls, 0, 8);
+                int has_tab = 0;
                 for (int k = 0; k < ln; k++) {
                     if (ls[k] > 8u) {
-                        wi->local_tab = 1u;
+                        has_tab = 1;
                         break;
+                    }
+                }
+                if (has_tab) {
+                    wi->local_tab = 1u;
+                    if (wi->num_strides == 0) {
+                        int nws = 0;
+                        for (int k = 0; k < ln && nws < 8; k++)
+                            add_unique_stride(wi->strides, &nws, 8, ls[k]);
+                        wi->num_strides = (uint8_t)nws;
+                        lz0_populate_win_diag(wi, wfam);
                     }
                 }
             }
