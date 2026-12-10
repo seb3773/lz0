@@ -496,11 +496,18 @@ lz0dec_fast_riscv64:
 /* ---- 9 <= n <= 15 windowed Elias & cold copies (cold subsection) ---- */
     .subsection 1
 .Ff_new:
+    li    t5, 32
+    bleu  t1, t5, .Lff_new_win
+    COMMIT
+    bgtu  a0, a6, .Ff_new_to_safe
+    WINDOW
+.Lff_new_win:
     ELIAS9_15 1, .Ff_new_safe
     j     .F_mn_have_msb
 
 .Ff_new_safe:
     COMMIT
+.Ff_new_to_safe:
     TO_SAFE
     j     .S_new_body
 

@@ -142,12 +142,91 @@ static int test_len(uint32_t L) {
     return rc;
 }
 
+static int test_long_then_far_mn(void) {
+    /* Exercise FAST engine .Ff_new after a long match length code (n >= 9)
+     * across all 8 initial bit-buffer alignments (q + 31 reaching >= 64). */
+    const uint32_t off1 = 8500000u; /* msb=33204 (n=15, 31 bits) */
+    const uint32_t off2 = 8450000u; /* msb=33008 (n=15, 31 bits) */
+    const uint32_t long_len = 4723u; /* lc=7, Elias n=12 (25 bits) */
+    const uint32_t tail_len = 32u;
+    const uint32_t max_lit0 = 10u;
+    const uint32_t cap = off1 + max_lit0 + long_len + 64u + tail_len;
+    unsigned char *in = (unsigned char *)malloc(cap);
+    if (!in)
+        return 1;
+    for (uint32_t i = 0; i < off1; i++)
+        in[i] = (unsigned char)((i * 131u + (i >> 7) * 17u) ^ 0x5Au);
+
+    int fail = 0;
+    for (uint32_t lit0 = 1; lit0 <= max_lit0; lit0++) {
+        lz0_toklist tl;
+        lz0_toklist_init(&tl);
+        uint32_t p = 0;
+        lz0_toklist_push(&tl, p, off1 + lit0, 0);
+        p += off1 + lit0;
+        for (uint32_t k = 0; k < long_len; k++)
+            in[p + k] = in[p - off1 + k];
+        lz0_toklist_push(&tl, p, long_len, off1);
+        p += long_len;
+        for (uint32_t k = 0; k < 15u; k++)
+            in[p + k] = in[p - off2 + k];
+        lz0_toklist_push(&tl, p, 15u, off2);
+        p += 15u;
+        for (uint32_t k = 0; k < tail_len; k++)
+            in[p + k] = (unsigned char)(k ^ 0xA3u);
+        lz0_toklist_push(&tl, p, tail_len, 0);
+        p += tail_len;
+
+        char name[64];
+        snprintf(name, sizeof(name), "far_mn_lit%u", lit0);
+        fail |= emit_rt(name, in, p, &tl);
+        lz0_toklist_free(&tl);
+    }
+
+    /* Also exercise .F_after_lit -> long MatchLast -> far MatchNew */
+    for (uint32_t lit1 = 1; lit1 <= 8u; lit1++) {
+        lz0_toklist tl;
+        lz0_toklist_init(&tl);
+        uint32_t p = 0;
+        lz0_toklist_push(&tl, p, off1, 0);
+        p += off1;
+        for (uint32_t k = 0; k < 15u; k++)
+            in[p + k] = in[p - 100u + k];
+        lz0_toklist_push(&tl, p, 15u, 100u);
+        p += 15u;
+        for (uint32_t k = 0; k < lit1; k++)
+            in[p + k] = (unsigned char)(k + 1u);
+        lz0_toklist_push(&tl, p, lit1, 0);
+        p += lit1;
+        for (uint32_t k = 0; k < long_len; k++)
+            in[p + k] = in[p - 100u + k];
+        lz0_toklist_push(&tl, p, long_len, 100u);
+        p += long_len;
+        for (uint32_t k = 0; k < 15u; k++)
+            in[p + k] = in[p - off2 + k];
+        lz0_toklist_push(&tl, p, 15u, off2);
+        p += 15u;
+        for (uint32_t k = 0; k < tail_len; k++)
+            in[p + k] = (unsigned char)(k ^ 0x3Cu);
+        lz0_toklist_push(&tl, p, tail_len, 0);
+        p += tail_len;
+
+        char name[64];
+        snprintf(name, sizeof(name), "ml_far_mn%u", lit1);
+        fail |= emit_rt(name, in, p, &tl);
+        lz0_toklist_free(&tl);
+    }
+    free(in);
+    return fail;
+}
+
 int main(void) {
     int fail = 0;
     const uint32_t offs[] = {1, 127, 128, 129, 32639, 32640, 32641, 65535, 131072};
     for (size_t i = 0; i < sizeof(offs) / sizeof(offs[0]); i++)
         fail |= test_offset(offs[i], 32);
     fail |= test_offset(5u * 1024u * 1024u, 64);
+    fail |= test_long_then_far_mn();
     const uint32_t lens[] = {1, 2, 3, 7, 8, 9, 10, 11, 15, 16};
     for (size_t i = 0; i < sizeof(lens) / sizeof(lens[0]); i++)
         fail |= test_len(lens[i]);

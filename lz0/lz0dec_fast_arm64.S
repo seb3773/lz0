@@ -310,11 +310,18 @@ CSYM(lz0dec_fast_arm64):
 /* ---- offset MSB with 9 <= n <= 15 payload bits: still windowed ----
    Far offsets (> 128 KiB) are common on multi-MiB inputs. Decoding them in
    the window (4 table lookups) avoids a FAST->SAFE->FAST round trip and a
-   bit-serial loop. The window always holds >= 42 unread bits here (at most
-   22 bits are consumed before an offset code), and bits shifted in below
-   the valid region are zero, so a stop bit found by CLZ is always genuine.
+   bit-serial loop. When entered from .F_decide after a long length code, q
+   may exceed 32 (fewer than 32 valid bits remain / q + 31 could reach >= 64
+   at COMMIT); commit and reload the window first in that case.
    x14 (length) is dead here and used as scratch. */
 .Ff_new:
+    cmp w9, #32
+    b.ls .Lff_new_win
+    COMMIT
+    cmp x0, x6
+    b.hi .Ff_new_to_safe
+    WINDOW
+.Lff_new_win:
     movz x13, #0xAAAA, lsl #48  /* control bits c0..c15 */
     movk x13, #0xAAAA, lsl #32
     ands x13, x10, x13
@@ -343,6 +350,7 @@ CSYM(lz0dec_fast_arm64):
 /* ---- fast -> safe hand-offs: commit window, continue bit by bit ---- */
 .Ff_new_safe:
     COMMIT
+.Ff_new_to_safe:
     TO_SAFE
     b .S_new_body
 
