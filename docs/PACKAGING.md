@@ -135,3 +135,16 @@ lz0-py inspect sample.lz0 --bits --summary
 lz0-py decode sample.lz0 out.bin
 ```
 
+---
+
+## Free Pascal / Delphi (`pascal/lz0.pas`)
+
+Zero-dependency standalone Pascal unit compatible with Free Pascal 3.2+, Lazarus, and Delphi XE+ ([pascal/lz0.pas](../pascal/lz0.pas), [pascal/README.md](../pascal/README.md)):
+
+- `Lz0DecompressRawBuf` / `Lz0DecompressContainerBuf`: zero-allocation pointer API matching `lz0dec_ref.c`.
+- `Lz0Encode` / `Lz0Decode`: managed `TBytes` API with levels `1..9` and `LZ01` / raw support.
+
+```bash
+make test_pascal
+```
+

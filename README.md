@@ -2,7 +2,7 @@
 
 A lightweight, asymmetric lossless compressor designed around tiny, zero-allocation decoders.
 
-**Core idea:** spend encoding time finding compact matches so decompression stays trivial (no `malloc`, minimal state, byte-overlap `offset = 1` runs, ~`117 B–3.3 KiB` assembly decoders or portable C/Rust/Go/JS/Python).
+**Core idea:** spend encoding time finding compact matches so decompression stays trivial (no `malloc`, minimal state, byte-overlap `offset = 1` runs, ~`117 B–3.3 KiB` assembly decoders or portable C/Rust/Go/Python/Pascal/JS).
 
 - **Live Browser Playground**: [Try LZ0 in your browser](https://seb3773.github.io/lz0/) (`wasm/index.html`, client-side Web Worker, zero uploads).
 - **Bitstream**: v0.1 (`MSB`-first control bits, Elias gamma lengths/MSB offsets, 8-bit offset LSB). Specified in [docs/LZ0_FORMAT.md](docs/LZ0_FORMAT.md) (not compatible with ZX0).
@@ -90,7 +90,7 @@ Measured on Core i3-9100 (Linux x86-64, GCC `-O3`); full tables, extended corpus
 
 - **Format & Decoder Spec**: [docs/LZ0_FORMAT.md](docs/LZ0_FORMAT.md) · [docs/LZ0_DECODER_SPEC.md](docs/LZ0_DECODER_SPEC.md)
 - **Encoder & Benchmarks**: [docs/LZ0_ENCODER.md](docs/LZ0_ENCODER.md) · [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
-- **Decoders & Language Ports**: [docs/DECODERS.md](docs/DECODERS.md) (C, ASM, Rust, Go, Python, JS, WASM)
+- **Decoders & Language Ports**: [docs/DECODERS.md](docs/DECODERS.md) (C, ASM, Rust, Go, Python, Pascal, JS, WASM)
 - **Packaging & Embedding**: [docs/PACKAGING.md](docs/PACKAGING.md)
 
 ```bash
@@ -105,6 +105,7 @@ make test_z80        # z80asm + cycle-accurate Z80 interpreter
 make test_rust       # Rust #![no_std] + PROT_NONE guard-page parity
 make test_go         # pure Go zero-alloc + C parity
 make test_python     # pure-Python codec + C parity
+make test_pascal     # Free Pascal / Delphi codec + C parity (-Cr -Co -Ct -gh)
 make test_js         # Node JS decoder suite + C parity
 make test_wasm       # Freestanding WASM32 codec parity & leak checks
 ```
