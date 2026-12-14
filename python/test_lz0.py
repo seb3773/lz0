@@ -160,6 +160,7 @@ class Lz0PythonTests(unittest.TestCase):
 
     def test_parity_with_c_cli_if_present(self) -> None:
         cli_bin = REPO_ROOT / "bin" / "lz0"
+        dec_bin = REPO_ROOT / "bin" / "lz0dec"
         if not shutil.which(str(cli_bin)):
             self.skipTest("bin/lz0 not built")
         corpus_file = REPO_ROOT / "bench" / "corpus" / "fields.c"
@@ -169,6 +170,70 @@ class Lz0PythonTests(unittest.TestCase):
             for level in ("-1", "-6", "-9"):
                 subprocess.run([str(cli_bin), "c", "-f", level, str(corpus_file), str(lz0_path)], check=True, stdout=subprocess.DEVNULL)
                 self.assertEqual(lz0.decode(lz0_path.read_bytes()), raw_bytes)
+
+            # C CLI & lz0dec verify Python-encoded containers and raw streams
+            for py_level in (1, 6, 9):
+                py_cont = Path(tmp) / f"py_l{py_level}.lz0"
+                py_cont.write_bytes(lz0.encode(raw_bytes, level=py_level))
+                subprocess.run([str(cli_bin), "-t", "-q", str(py_cont)], check=True)
+                if shutil.which(str(dec_bin)):
+                    dec_out = Path(tmp) / "dec.bin"
+                    for eng in ("fast", "tiny", "ultra_tiny"):
+                        subprocess.run([str(dec_bin), "-e", eng, str(py_cont), str(dec_out)], check=True)
+                        self.assertEqual(dec_out.read_bytes(), raw_bytes)
+
+    def test_encode_roundtrip_and_levels(self) -> None:
+        self.assertEqual(lz0.encode(b""), b"LZ01\x00\x00\x00\x00")
+        self.assertEqual(lz0.decode(lz0.encode(b"")), b"")
+        with self.assertRaises(lz0.Lz0Error):
+            lz0.encode_raw(b"")
+        with self.assertRaises(lz0.Lz0Error):
+            lz0.encode(b"abc", level=0)
+        with self.assertRaises(lz0.Lz0Error):
+            lz0.encode(b"abc", level=10)
+
+        cases = [
+            b"x",
+            b"AA",
+            b"A" * 4096,
+            (bytes(range(256)) + b"X") * 12,
+            b"ABCD" + b"X" + b"ABCD" + b"Y" + b"ABCD",
+            bytes((i * 131 + 17) & 0xFF for i in range(1024)),
+        ]
+        for name in ("onebyte", "literals", "overlap", "mixed", "matchlast", "matchnew", "eof_after_lit"):
+            cases.append((VECTORS_DIR / f"{name}.bin").read_bytes())
+
+        for data in cases:
+            for level in (1, 6, 9):
+                cont = lz0.encode(data, level=level)
+                raw = lz0.encode(data, raw=True, level=level)
+                self.assertEqual(lz0.decode(cont), data)
+                self.assertEqual(lz0.decode(raw, raw=True), data)
+
+    def test_elias_2p30_limit_and_cli_encode(self) -> None:
+        # 2^30 - 1 (0x3fffffff) is allowed; 2^30 (0x40000000) is rejected.
+        ok_bits = [bit for _ in range(29) for bit in (0, 1)] + [1]
+        bad_bits = [bit for _ in range(30) for bit in (0, 0)] + [1]
+        br_ok = lz0.BitReader(_pack_bits(ok_bits, {}))
+        self.assertEqual(br_ok.read_elias(0), (1 << 30) - 1)
+        br_bad = lz0.BitReader(_pack_bits(bad_bits, {}))
+        with self.assertRaises(lz0.Lz0Error) as ctx:
+            br_bad.read_elias(0)
+        self.assertIn("overflow", ctx.exception.msg.lower())
+
+        sample = (VECTORS_DIR / "mixed.bin").read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            in_p = Path(tmp) / "in.bin"
+            enc_p = Path(tmp) / "out.lz0"
+            raw_p = Path(tmp) / "out.raw"
+            dec_p = Path(tmp) / "dec.bin"
+            in_p.write_bytes(sample)
+            self.assertEqual(lz0.main(["encode", str(in_p), str(enc_p), "-l", "6"]), 0)
+            self.assertEqual(lz0.main(["decode", str(enc_p), str(dec_p)]), 0)
+            self.assertEqual(dec_p.read_bytes(), sample)
+            self.assertEqual(lz0.main(["encode", "--raw", str(in_p), str(raw_p)]), 0)
+            self.assertEqual(lz0.main(["decode", "--raw", str(raw_p), str(dec_p)]), 0)
+            self.assertEqual(dec_p.read_bytes(), sample)
 
 
 if __name__ == "__main__":

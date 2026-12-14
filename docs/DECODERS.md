@@ -45,7 +45,7 @@ Every LZ0 decoder implements the same bitstream v0.1 ([LZ0_FORMAT.md](LZ0_FORMAT
 |---|---|---|---|---|
 | **Rust** (`#![no_std]`) | `rust/lz0-dec` (`crates.io`: `lz0-dec`) | Zero (`no_std`, no `alloc`) | Safe (`#![forbid(unsafe_code)]`) + opt-in `fast` (`unsafe`) | `make test_rust` (`PROT_NONE` C FFI parity) |
 | **Go** (`CGO_ENABLED=0`) | `go/` (`github.com/seb3773/lz0/go`) | Zero (`Decode`, `DecodeContainer`) | Pure Go raw + `LZ01` container (`Decompress`) | `make test_go` (`go test -race`, `FuzzDecode`) |
-| **Python** | `python/lz0.py` (`PyPI`: `lz0-dec`) | Standard Python `bytes` | Reference `BitReader`, token inspector CLI (`lz0-py`), decoder | `make test_python` (`8` test suites + C parity) |
+| **Python** | `python/lz0.py` (`PyPI`: `lz0-dec`) | Standard Python `bytes` | Pure-Python encoder (`-l 1..9`), `BitReader`, token inspector CLI (`lz0-py`), decoder | `make test_python` (`10` test suites + bidirectional C parity) |
 | **JavaScript / TS** | `js/lz0dec.mjs` (`npm`: `@seb3773/lz0`) | Zero (`Uint8Array` caller buffer) | Strict bounds/overlap checks (`Lz0Error`), `.d.ts` typings | `make test_js`, `make bench_dec_js` |
 | **WebAssembly** | `wasm/lz0.wasm` (`npm`: `@seb3773/lz0/wasm`) | Freestanding WASM32 arena | Full C encoder (`-1..-9`) + decoder (`clang --target=wasm32 -nostdlib`) | `make test_wasm`, `make bench_wasm` |
 

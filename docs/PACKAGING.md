@@ -123,13 +123,14 @@ npm install @seb3773/lz0
 
 ## Python (`PyPI` — `lz0-dec`)
 
-Pure-Python zero-dependency reference decoder and token-level stream inspector ([python/lz0.py](../python/lz0.py), [python/pyproject.toml](../python/pyproject.toml)):
+Pure-Python zero-dependency reference encoder, decoder, and token-level stream inspector ([python/lz0.py](../python/lz0.py), [python/pyproject.toml](../python/pyproject.toml)):
 
 ```bash
 pip install lz0-dec
 ```
 
 ```bash
+lz0-py encode input.bin sample.lz0
 lz0-py inspect sample.lz0 --bits --summary
 lz0-py decode sample.lz0 out.bin
 ```

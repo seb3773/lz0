@@ -29,7 +29,7 @@ make lz0                             # builds bin/lz0 and bin/lz0dec
 - **Homebrew**: `brew tap seb3773/tap && brew install lz0`
 - **Rust (`crates.io`)**: `lz0-dec = "0.9"` (`#![no_std]` decoder) / `lz0 = "0.9"` (encoder + decoder)
 - **npm (JS + WASM codec)**: `npm install @seb3773/lz0`
-- **PyPI (decoder + inspector)**: `pip install lz0-dec`
+- **PyPI (pure-Python codec + inspector)**: `pip install lz0-dec`
 - **Go (`CGO_ENABLED=0`)**: `go get github.com/seb3773/lz0/go@main`
 
 Details and C/CMake/`pkg-config`/single-header guides: [docs/PACKAGING.md](docs/PACKAGING.md).
@@ -104,7 +104,7 @@ make test_armv6m     # QEMU ARMv6-M (Cortex-M0+ Thumb-1) tests
 make test_z80        # z80asm + cycle-accurate Z80 interpreter
 make test_rust       # Rust #![no_std] + PROT_NONE guard-page parity
 make test_go         # pure Go zero-alloc + C parity
-make test_python     # Python reference decoder + C parity
+make test_python     # pure-Python codec + C parity
 make test_js         # Node JS decoder suite + C parity
 make test_wasm       # Freestanding WASM32 codec parity & leak checks
 ```
@@ -113,4 +113,5 @@ make test_wasm       # Freestanding WASM32 codec parity & leak checks
 
 MIT. Copyright (c) 2026 seb3773. See [LICENSE](LICENSE).  
 The choice of a trivial decoder and Elias gamma integers follows ZX0 by Einar Saukas.  
-The benchmark-only comparison sources in `zx0_compressor/` and `zx0_decompressor/` are Copyright (c) 2021 Einar Saukas under the BSD-3-Clause license; they are not linked into `liblz0`, `lz0`, or `lz0dec`.
+The benchmark-only comparison sources in `zx0_compressor/` and `zx0_decompressor/` are Copyright (c) 2021 Einar Saukas under the BSD-3-Clause license; they are not linked into `liblz0`, `lz0`, or `lz0dec`.  
+Thanks to [@roytam1](https://github.com/roytam1) (`roytam1/gmbxwc`) for motivating zero-dependency pure-Python encoding in [python/lz0.py](python/lz0.py).
