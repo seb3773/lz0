@@ -23,7 +23,7 @@ target_link_libraries(my_app PRIVATE lz0::lz0 lz0::lz0dec)
 See [examples/minimal_embed.c](../examples/minimal_embed.c) for a minimal complete example.
 
 ### 3. Single-Header Decoder / CLI Embedded Headers
-- Drop [lz0/lz0dec_min.h](../lz0/lz0dec_min.h) directly into any C/C++ project with `#define LZ0DEC_IMPLEMENTATION` in one translation unit (zero dependencies, zero heap).
+- Drop [lz0/lz0dec_min.h](../lz0/lz0dec_min.h) directly into any C/C++ project with `#define LZ0DEC_IMPLEMENTATION` in one translation unit (zero dependencies, zero heap). Optional `#define LZ0DEC_STATIC` marks helpers `static`, and `#define LZ0DEC_NO_INT64` builds `lz0dec_min()` in strict ANSI C89 without `<stdint.h>` or 64-bit integer types (validated via `make c89_min`).
 - Or generate ready-to-compile C arrays straight from the CLI (for firmware/boot paths):
   ```bash
   ./bin/lz0 c --raw --c-header --name=fw_blob firmware.bin fw_blob_lz0.h

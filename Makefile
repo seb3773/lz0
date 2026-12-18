@@ -34,7 +34,7 @@ endif
 
 LZ0DEC_SRC = lz0/lz0dec_ref.c lz0/lz0dec_min.c $(HOST_ASM_DEC)
 
-.PHONY: all bench clean test smoke bounds limits diag sdp32 scale prof cmpfind jumpsweep pruneab bits final gap saab streamab freeze vectors boundary malformed fuzz guard simd sa_probe enc_bench enc_tiers find_bench mem_peak lz0 lz0dec cli sanitize valgrind bench_all bench_ratio bench_formats bench_dec bench_dec_arm64 bench_dec_riscv64 bench_dec_rust bench_dec_js bench_blobs test_arm64 arm64 test_riscv64 riscv64 test_riscv32 riscv32 test_armv6m armv6m z80 test_z80 windows test_windows ultra16 test_rust test_go test_python test_pascal test_js wasm test_wasm bench_wasm dist dist_linux dist_arm64 dist_riscv64 dist_windows dist_macos
+.PHONY: all bench clean test smoke bounds limits diag sdp32 scale prof cmpfind jumpsweep pruneab bits final gap saab streamab freeze vectors boundary malformed c89_min fuzz guard simd sa_probe enc_bench enc_tiers find_bench mem_peak lz0 lz0dec cli sanitize valgrind bench_all bench_ratio bench_formats bench_dec bench_dec_arm64 bench_dec_riscv64 bench_dec_rust bench_dec_js bench_blobs test_arm64 arm64 test_riscv64 riscv64 test_riscv32 riscv32 test_armv6m armv6m z80 test_z80 windows test_windows ultra16 test_rust test_go test_python test_pascal test_js wasm test_wasm bench_wasm dist dist_linux dist_arm64 dist_riscv64 dist_windows dist_macos
 
 all: bin/lz0 bin/lz0dec bench/lz0_bench bench/lz0_smoke bench/lz0_bounds bench/lz0_diag_rep bench/lz0_sdp32 bench/lz0_scale bench/lz0_prof bench/lz0_cmpfind bench/lz0_jumpsweep bench/lz0_pruneab bench/lz0_bits bench/lz0_final
 
@@ -299,6 +299,12 @@ tests/test_malformed: tests/test_malformed.c $(LZ0_SRC) $(LZ0DEC_SRC)
 malformed: tests/test_malformed
 	./tests/test_malformed
 
+tests/test_c89_min: tests/test_c89_min.c lz0/lz0dec_min.h
+	$(CC) -O2 -std=c89 -pedantic -Wall -Wextra -Werror -Ilz0 -o $@ tests/test_c89_min.c
+
+c89_min: tests/test_c89_min
+	./tests/test_c89_min
+
 tests/test_guard: tests/test_guard.c $(LZ0_SRC) $(LZ0DEC_SRC)
 	$(CC) $(CFLAGS) -o $@ tests/test_guard.c $(LZ0_SRC) $(LZ0DEC_SRC)
 
@@ -432,7 +438,7 @@ ultra16: bin/lz0dec_ultra_tiny_x86_16.bin tests/test_ultra16
 
 ULTRA16_TARGET := $(if $(and $(filter Linux,$(UNAME_S)),$(filter x86_64 amd64,$(UNAME_M))),ultra16,)
 
-test: smoke bounds limits bench/lz0_bench vectors boundary malformed guard simd sa_probe threadsafe window $(ULTRA16_TARGET)
+test: smoke bounds limits bench/lz0_bench vectors boundary malformed c89_min guard simd sa_probe threadsafe window $(ULTRA16_TARGET)
 	./bench/lz0_bench --quick
 
 ARM64_CC ?= aarch64-linux-gnu-gcc
@@ -598,7 +604,7 @@ test_windows: windows
 
 clean:
 	rm -f bench/lz0_* bench/dump_rep bench/debug_a3 bench/count_bench bench/scatter_bench
-	rm -f bin/lz0* tests/test_vectors tests/test_boundary tests/test_malformed tests/test_fuzz tests/fuzz_libfuzzer tests/test_guard tests/test_simd tests/test_sa_probe tests/test_threadsafe tests/test_window tests/test_limits tests/test_ultra16 tests/test_guard_rust tests/test_rv32_elf tests/test_armv6m_elf tests/test_z80 tests/*_arm64 tests/*_riscv64 tests/*.exe
+	rm -f bin/lz0* tests/test_vectors tests/test_boundary tests/test_malformed tests/test_c89_min tests/test_fuzz tests/fuzz_libfuzzer tests/test_guard tests/test_simd tests/test_sa_probe tests/test_threadsafe tests/test_window tests/test_limits tests/test_ultra16 tests/test_guard_rust tests/test_rv32_elf tests/test_armv6m_elf tests/test_z80 tests/*_arm64 tests/*_riscv64 tests/*.exe
 	rm -rf dist build
 
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)

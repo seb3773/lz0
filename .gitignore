@@ -15,6 +15,7 @@ build/
 tests/test_vectors
 tests/test_boundary
 tests/test_malformed
+tests/test_c89_min
 tests/test_fuzz
 tests/test_guard
 tests/test_simd
