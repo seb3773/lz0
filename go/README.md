@@ -1,6 +1,6 @@
 # lz0dec (Go)
 
-Zero-dependency, zero-allocation pure-Go decoder (`CGO_ENABLED=0`) for the **LZ0 v0.1** bitstream and **LZ01** container format.
+Zero-dependency pure-Go codec (`CGO_ENABLED=0`) for the **LZ0 v0.1** bitstream and **LZ01** container format (zero-allocation safe & fast decoders + native encoder levels `1..9`).
 
 ## Installation
 
@@ -19,11 +19,15 @@ import (
 )
 
 func main() {
-	// Zero-allocation decode into a caller-supplied buffer:
-	//   n, err := lz0dec.Decode(dst, rawPayload)
-	//   n, err := lz0dec.DecodeContainer(dst, lz01Container)
+	// Pure-Go encode (levels 1..9; LZ01 container or raw=true):
+	//   cont, err := lz0dec.EncodeContainer(plain, 6)
+	//   raw, err := lz0dec.EncodeRaw(plain, 9)
+	// Zero-allocation decode (exact or 64-bit window fast engine):
+	//   n, err := lz0dec.Decode(dst, raw)
+	//   n, err := lz0dec.DecodeFast(dst, raw)
+	//   n, err := lz0dec.DecodeContainerFast(dst, cont)
 	// Or allocating helper for LZ01 containers:
-	//   plain, err := lz0dec.Decompress(lz01Container)
+	//   plain, err := lz0dec.Decompress(cont)
 	_ = fmt.Sprint(lz0dec.ErrInvalidContainer)
 }
 ```

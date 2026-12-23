@@ -9,6 +9,7 @@ import (
 
 const (
 	containerMagic = "LZ01"
+	maxElias       = 1 << 30
 	maxInt         = int(^uint(0) >> 1)
 )
 
@@ -75,7 +76,7 @@ func (br *bitReader) readElias(inverted int) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if value > maxInt>>1 {
+		if value >= maxElias>>1 {
 			return 0, ErrLengthOverflow
 		}
 		value = (value << 1) | (p ^ inverted)
