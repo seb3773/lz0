@@ -30,7 +30,7 @@ make lz0                             # builds bin/lz0 and bin/lz0dec
 - **Rust (`crates.io`)**: `lz0-dec = "0.9"` (`#![no_std]` decoder) / `lz0 = "0.9"` (encoder + decoder)
 - **npm (JS + WASM codec)**: `npm install @seb3773/lz0`
 - **PyPI (pure-Python codec + inspector)**: `pip install lz0-dec`
-- **Go (`CGO_ENABLED=0`)**: `go get github.com/seb3773/lz0/go@main`
+- **Go (`CGO_ENABLED=0`, pure-Go codec)**: `go get github.com/seb3773/lz0/go@main`
 
 Details and C/CMake/`pkg-config`/single-header guides: [docs/PACKAGING.md](docs/PACKAGING.md).
 
@@ -103,7 +103,7 @@ make test_riscv32    # QEMU RV32IC tests
 make test_armv6m     # QEMU ARMv6-M (Cortex-M0+ Thumb-1) tests
 make test_z80        # z80asm + cycle-accurate Z80 interpreter
 make test_rust       # Rust #![no_std] + PROT_NONE guard-page parity
-make test_go         # pure Go zero-alloc + C parity
+make test_go         # pure-Go codec (safe/fast dec, enc 1..9) + C parity
 make test_python     # pure-Python codec + C parity
 make test_pascal     # Free Pascal / Delphi codec + C parity (-Cr -Co -Ct -gh)
 make test_js         # Node JS decoder suite + C parity

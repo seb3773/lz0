@@ -80,6 +80,8 @@ make test_rust
 
 ## Go (`CGO_ENABLED=0` — `github.com/seb3773/lz0/go`)
 
+Zero-dependency, pure-Go (no `unsafe`) codec for both raw v0.1 streams and `LZ01` containers: safe and 64-bit window fast zero-allocation decoders (`Decode`, `DecodeContainer`, `DecodeFast`, `DecodeContainerFast`), plus a native encoder (`EncodeRaw`, `EncodeContainer`, `Encode`, levels `1..9`).
+
 ```bash
 go get github.com/seb3773/lz0/go@main
 ```
@@ -87,12 +89,23 @@ go get github.com/seb3773/lz0/go@main
 ```go
 import lz0dec "github.com/seb3773/lz0/go"
 
-// Zero-allocation decode into caller buffer:
+// Pure-Go encode (levels 1..9; LZ01 container, raw, or raw flag):
+containerBytes, err := lz0dec.EncodeContainer(plain, 6)
+rawPayload, err := lz0dec.EncodeRaw(plain, 9)
+encoded, err := lz0dec.Encode(plain, false, 6)
+
+// Zero-allocation decode into caller buffer (exact or 64-bit window fast engine):
 n, err := lz0dec.Decode(dst, rawPayload)
 n, err = lz0dec.DecodeContainer(dst, containerBytes)
+n, err = lz0dec.DecodeFast(dst, rawPayload)
+n, err = lz0dec.DecodeContainerFast(dst, containerBytes)
 
 // Allocating convenience wrapper for LZ01 containers:
-plain, err := lz0dec.Decompress(containerBytes)
+restored, err := lz0dec.Decompress(containerBytes)
+```
+
+```bash
+make test_go
 ```
 
 ---
