@@ -94,7 +94,7 @@ Measured on Core i3-9100 (Linux x86-64, GCC `-O3`); full tables, extended corpus
 - **Packaging & Embedding**: [docs/PACKAGING.md](docs/PACKAGING.md)
 
 ```bash
-make test            # host unit, bounds, vectors, guard-page, SIMD, ultra16, quick bench
+make test            # host unit, bounds, limits, vectors, c89_min, guard-page, SIMD, ultra16, quick bench
 make enc_tiers       # AVX2 / SSE2 / C bit-exact parity
 make sanitize        # ASan + UBSan suite
 make test_arm64      # QEMU AArch64 tests

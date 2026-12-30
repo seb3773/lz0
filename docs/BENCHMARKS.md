@@ -100,18 +100,18 @@ While standard LZ4 prioritizes extreme single-pass encoding throughput, **LZ4HC*
 ### Technical Analysis: Why LZ4HC Cannot Reach LZ0 Density
 
 1. **The 64 KiB Window Ceiling**:
-   LZ4 offsets are structurally restricted to `uint16_t` (65,535 bytes maximum distance). On inputs $\ge 1$ MiB, repetitions distant by more than 64 KiB are completely invisible to LZ4HC. LZ0 uses unbounded prefix codes (Elias gamma MSB + 8-bit LSB), allowing it to match across megabytes. On `blob_png_5m.bin`, LZ0 Ultra saves **832,596 bytes** over LZ4HC.
+   LZ4 offsets are structurally restricted to `uint16_t` (65,535 bytes maximum distance). On inputs $\ge 1$ MiB, repetitions distant by more than 64 KiB are completely invisible to LZ4HC. LZ0 uses unbounded prefix codes (Elias gamma MSB + 8-bit LSB), allowing it to match across megabytes. On `blob_png_5m.bin`, LZ0 Ultra saves **831,287 bytes** over LZ4HC.
 2. **Byte-Aligned Token Tax**:  
    LZ4 requires 1 full byte for its token (run lengths) plus 2 full bytes for offset, establishing a minimum match overhead of 24 bits. In LZ0, a single control bit dictates token type, and `MatchLast` reuses the previous offset for only 1 bit plus length code.
 3. **No Inflation on High Entropy**:
-   On the raw textures and `star.png` in this set, LZ4 grows the file by about 0.3% to 0.4%. LZ0's per-window incompressible bailout emits `star.png` as a raw literal run (`355,671 B`, **100.00%**, `+5 B` framing overhead) at **~476–509 MB/s** encoding speed across all levels `-1..-9` (`350.4 KiB` peak heap, `24,755 MB/s` decode). On `avatar.jpg`, `-9` shrinks the input to **25,275 B (99.59%)**.
+   On the raw textures and `star.png` in this set, LZ4 grows the file by about 0.3% to 0.4%. LZ0's per-window incompressible bailout emits `star.png` as a raw literal run (`355,671 B`, **100.00%**, `+5 B` framing overhead) at **~476–509 MB/s** encoding speed across all levels `-1..-9` (`350.4 KiB` peak heap, `24,755 MB/s` decode). On `avatar.jpg`, `-9` shrinks the input to **25,288 B (99.64%)**.
 4. **Minimal Decoder Footprint**:
    Despite decoding variable-bit Elias gamma codes and unbounded window offsets with full bounds validation (`PROT_NONE` guard-page verified), the standalone assembly decoders maintain a minimal `.text` footprint (`0` heap, `0` stack on ARM64/RV64):
    - **Ultra-Tiny ASM (2-arg unchecked trusted stream)**: **117 B** (`x86 16-bit` real-mode `.bin`), **143 B** (`x86-64` ELF, `160 B` Win64 PE), **168 B** (`RISC-V 32 RV32IC`), **224 B** (`ARM64`), **188 B** (`RISC-V 64`)
    - **Tiny ASM (full 4-arg safety contract)**: **288 B** (`x86-64`, `304 B` Win64), **298 B** (`RISC-V 32 RV32IC`), **376 B** (`ARM64`), **300 B** (`RISC-V 64`)
    - **Compact ASM**: **1,151 B** (`x86-64`), **1,296 B** (`ARM64`), **1,056 B** (`RISC-V 64`)
    - **FAST ASM**: **2,898 B** (`x86-64`), **2,852 B** (`ARM64`), **3,280 B** (`RISC-V 64`)
-   - **Minimal C (`lz0dec_min.c` at `-Os`)**: **1,086 B** (`x86-64`), **1,004 B** (`ARM64`), **782 B** (`RISC-V 64`), **1,020 B** (`RISC-V 32 RV32IMC`)
+   - **Minimal C (`lz0dec_min.c` at `-Os`)**: **1,086 B** (`x86-64`), **1,004 B** (`ARM64`), **782 B** (`RISC-V 64`), **1,020 B** (`RISC-V 32 RV32IMC`), **988 B** (`ARMv6-M`)
 5. **Decompression Throughput**:
    LZ4 decompresses text and binaries at ~2.4–3.9 GB/s, and faster on images. LZ0's FAST x86-64 decoder lands in the **402–1,316 MB/s** band on text and binaries (and **8.8–24.8 GB/s** on pre-compressed media). UPKR's C unpacker in the same table spans 16–175 MB/s.
 
@@ -122,6 +122,7 @@ While standard LZ4 prioritizes extreme single-pass encoding throughput, **LZ4HC*
 Reproduction commands:
 ```bash
 make bench_all          # Comprehensive ratio & throughput comparison
+make bench_formats      # Real-world 54-file multi-format harness (bench/fetch_real_corpus.sh)
 make bench_dec          # Native x86-64 throughput micro-benchmarks
 make bench_dec_rust     # Native x86-64 C vs Rust Safe / Rust Fast vs ASM comparison
 make bench_dec_js       # Pure JavaScript (Node/V8 Uint8Array) throughput micro-benchmarks
@@ -138,6 +139,7 @@ make bench_dec_riscv64  # RISC-V 64 throughput micro-benchmarks (QEMU)
 | **AArch64 / ARM64** | **224 B** | **376 B** | 1,004 B | 1,296 B | 2,852 B |
 | **RISC-V 64** | **188 B** | **300 B** | 782 B | 1,056 B | 3,280 B |
 | **RISC-V 32 (RV32IC)** | **168 B** | **298 B** | 1,020 B *(RV32IMC)* | — | — |
+| **ARMv6-M (Cortex-M0+)** | **160 B** | **248 B** | 988 B | — | — |
 
 ### Native x86-64 Decompression Throughput (`make bench_dec`)
 
@@ -239,7 +241,7 @@ The `lz0-dec` crate (`rust/lz0-dec`) targets embedded `#![no_std]` firmware and 
 
 ## 7. Pure JavaScript Decompressor (`js/lz0dec.mjs`)
 
-`js/lz0dec.mjs` (`11,822 B` source, `2,825 B` gzipped, zero dependencies) uses caller-owned `Uint8Array` buffers with zero internal buffer allocations (`decode(input, output) -> decodedSize`), strict buffer-overlap and signed 30-bit Elias overflow guards (`Lz0Error` + `ERROR_CODES`), and an LSB-sentinel bitreader designed to keep `ip`, `op`, and `bits` in V8 registers without `throw` bytecode in the hot loop.
+`js/lz0dec.mjs` (`11,822 B` source, `2,839 B` gzipped, zero dependencies) uses caller-owned `Uint8Array` buffers with zero internal buffer allocations (`decode(input, output) -> decodedSize`), strict buffer-overlap and signed 30-bit Elias overflow guards (`Lz0Error` + `ERROR_CODES`), and an LSB-sentinel bitreader designed to keep `ip`, `op`, and `bits` in V8 registers without `throw` bytecode in the hot loop.
 
 ### Native x86-64 Throughput (`make bench_dec_js`, Node `v20.19.2`, Intel Core i3-9100)
 

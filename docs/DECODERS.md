@@ -10,7 +10,7 @@ Every LZ0 decoder implements the same bitstream v0.1 ([LZ0_FORMAT.md](LZ0_FORMAT
 |---|---|---|
 | `lz0/lz0_decompress.c` | Library decoder (`lz0_decompress_to`, `lz0_decompress_ex`, `lz0_decompress_container`) | — |
 | `lz0/lz0dec_ref.c` | Educational C reference matching `LZ0_FORMAT.md` | — |
-| `lz0/lz0dec_min.c` / `lz0dec_min.h` | Compact portable C function (also single-header `#define LZ0DEC_IMPLEMENTATION`) | 1,086 B (`x86-64`) / 1,004 B (`ARM64`) / 782 B (`RV64`) / 988 B (`ARMv6-M`) at `-Os` |
+| `lz0/lz0dec_min.c` / `lz0dec_min.h` | Compact portable C function (single-header `#define LZ0DEC_IMPLEMENTATION`; strict C89 32-bit mode via `LZ0DEC_NO_INT64`, `make c89_min`) | 1,086 B (`x86-64`) / 1,004 B (`ARM64`) / 782 B (`RV64`) / 988 B (`ARMv6-M`) at `-Os` |
 | `lz0/lz0dec_ultra_tiny_x86_16.S` | 16-bit 8086 real-mode bootsector/COM (`DS:SI` -> `ES:DI`), unchecked trusted stream | **117 B** (raw `.bin`) |
 | `lz0/lz0dec_ultra_tiny_z80.S` | Z80 8-bit (`HL` -> `DE`), zero table, 2 B frame (10 B peak), unchecked trusted stream | **200 B** (raw `.bin`) |
 | `lz0/lz0dec_tiny_z80.S` | Z80 8-bit (`HL`, `BC`, `DE`, `IX`), zero table, 6 B frame (14 B peak), full checks | **338 B** (raw `.bin`) |

@@ -1,6 +1,6 @@
 # Packaging & Multi-Ecosystem Integration
 
-LZ0 provides first-class packages and build definitions across C/C++, Homebrew, Rust, Go, JavaScript/WASM, and Python.
+LZ0 provides first-class packages and build definitions across C/C++, Homebrew, Rust, Go, JavaScript/WASM, Python, and Free Pascal/Delphi.
 
 ---
 
@@ -123,7 +123,7 @@ npm install @seb3773/lz0
   const out = new Uint8Array(containerUncompressedSize(lz0Bytes));
   const size = decodeContainer(lz0Bytes, out);
   ```
-- **Freestanding WASM32 full codec** (`@seb3773/lz0/wasm`, `154.9 KiB` raw / `49.2 KiB` gzipped, [wasm/lz0.mjs](../wasm/lz0.mjs) + [wasm/lz0.d.ts](../wasm/lz0.d.ts)):
+- **Freestanding WASM32 full codec** (`@seb3773/lz0/wasm`, `154.9 KiB` raw / `49.4 KiB` gzipped, [wasm/lz0.mjs](../wasm/lz0.mjs) + [wasm/lz0.d.ts](../wasm/lz0.d.ts)):
   ```javascript
   import { LZ0 } from "@seb3773/lz0/wasm";
 

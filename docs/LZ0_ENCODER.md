@@ -10,6 +10,7 @@ The historical baseline `H2C8` preset is preserved via `lz0_h2c8_apply()`; produ
 
 ```
 input
+  -> structural detection (lz0/lz0_detect.c: family, entropy, bpp/strides)
   -> fast probes (bin40, MRU, strides, 2D diag, RLE/period cache)
   -> bounded binary tree (bt_depth=6..24 in levels 4..9) or hash3 chain (levels 1..4)
   -> adaptive SA probe (skipped when best_len >= sa_thresh)
@@ -124,14 +125,32 @@ These change speed, never output. Every variant gives a bit-identical stream
   (default 2 MiB) up, since on cache-resident inputs it costs more than it
   hides. Probe order and results are unchanged.
 
+## Structural classifier (`lz0/lz0_detect.c`)
+
+Before and during matching, `lz0/lz0_detect.c` classifies input data (`lz0_data_family_t`: `LZ0_FAM_TEXT`, `LZ0_FAM_COMPRESSED`, `LZ0_FAM_IMAGE_RAW`, `LZ0_FAM_AUDIO_PCM`, `LZ0_FAM_STRUCTURED`, `LZ0_FAM_EXEC_OBJ`) and detects repeating byte strides and entropy:
+
+- `lz0_is_early_incompressible()` bails out early into a literal-only stream on high-entropy payloads (even after short headers).
+- `lz0_detect_analyze_windows()` and `lz0_detect_strides_win()` run per window so concatenated mixed blobs can switch family, `bpp`, and stride hints locally inside a single LZ0 stream.
+
+## Shared-SA parallel chunking
+
+For non-greedy presets with suffix-array probing (`sa_win > 0`, `sa_hybrid == 0`) on inputs `>= 2 MiB` (and `< 2 GiB`), `compress_parallel()` (`lz0/lz0_compress.c`) shares one suffix array across worker threads (`lz0_choose_threads()`):
+
+- Automatically scales up to `8` threads while keeping at least `512 KiB` per chunk (overridable via `LZ0_THREADS`).
+- Uses a bounded BT warmup overlap (default `256 KiB`, overridable via `LZ0_OVERLAP_KB`).
+
 ## API
 
 ```c
 void lz0_config_default(lz0_config *cfg, lz0_parse_t parser);
-void lz0_h2c8_apply(void);
+void lz0_config_level(lz0_config *cfg, int level);
+void lz0_h2c8_apply(void); /* deprecated: use lz0_config_level(&cfg, 6) */
 int lz0_compress(const unsigned char *in, size_t in_sz,
                  unsigned char **out, size_t *out_sz,
                  const lz0_config *cfg, lz0_stats *stats);
+int lz0_compress_container(const unsigned char *in, size_t in_sz,
+                           unsigned char **out, size_t *out_sz,
+                           const lz0_config *cfg, lz0_stats *stats);
 ```
 
 `lz0_compress` allocates `*out`. Caller frees it. Empty input is rejected by this API (`in_sz == 0` returns `-1`). Empty files are a container concern (`lz0 c` writes size 0, empty payload).
